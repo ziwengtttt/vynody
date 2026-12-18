@@ -7,7 +7,7 @@ class AppUpdateState {
   const AppUpdateState({
     this.isChecking = false,
     this.availableUpdate,
-    this.autoCheckEnabled = true,
+    this.autoCheckEnabled = false,
   });
 
   final bool isChecking;

@@ -96,7 +96,7 @@ class AppUpdateService {
   final bool _isGitHubRelease;
 
   bool get isAutoCheckEnabled =>
-      _prefs.getBool(_autoCheckEnabledKey) ?? true;
+      _prefs.getBool(_autoCheckEnabledKey) ?? false;
 
   Future<void> setAutoCheckEnabled(bool enabled) async {
     await _prefs.setBool(_autoCheckEnabledKey, enabled);
