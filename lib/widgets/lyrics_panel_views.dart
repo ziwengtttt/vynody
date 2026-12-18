@@ -236,7 +236,7 @@ class _LyricsPanelTimedLyricsViewState
     final isPortrait =
         (MediaQuery.orientationOf(context) == Orientation.portrait) ||
         widget.isSmallWin;
-    const isLeftAligned = true;
+    const isLeftAligned = false;
     final isApplePortrait = isPortrait;
 
     return GestureDetector(
@@ -385,7 +385,9 @@ class _LyricsPanelTimedLyricsViewState
                                     right: effectiveRightPadding,
                                   ),
                                   child: Align(
-                                    alignment: Alignment.centerLeft,
+                                    alignment: isLeftAligned
+                                        ? Alignment.centerLeft
+                                        : Alignment.center,
                                     child: LyricsInterludeDotsWidget(
                                       interlude: entry.interlude!,
                                       isActive: isActive,
@@ -541,7 +543,9 @@ class _LyricsPanelTimedLyricsViewState
                                             ),
                                             curve: Curves.easeOutCubic,
                                             style: lineStyle,
-                                            textAlign: TextAlign.left,
+                                            textAlign: isLeftAligned
+                                                ? TextAlign.left
+                                                : TextAlign.center,
                                             child:
                                                 (line.words != null &&
                                                     line.words!.isNotEmpty &&
