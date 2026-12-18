@@ -119,6 +119,8 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
   List<double>? _oldItemCenters;
   List<double>? _oldLineHeights;
   bool _isFocusMode = true;
+  Timer? _autoFollowResumeTimer;
+  static const Duration _autoFollowResumeDelay = Duration(seconds: 3);
   int _activePointers = 0;
   int? _overrideActiveIndex;
   Duration? _seekTargetTimestamp;
@@ -512,6 +514,7 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
 
   @override
   void dispose() {
+    _autoFollowResumeTimer?.cancel();
     _detachScrollActivityListener();
     _scrollController.dispose();
     super.dispose();
@@ -1661,12 +1664,11 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
     }
   }
 
-  /// 单击歌词行：不跳转，只把面板从「浏览状态」拉回跟随播放。
-  /// 若当前本来就在跟随播放，则什么也不做（避免误触打断浏览）。
-  void _handleLineTapped(int index, List<LyricsDisplayEntry> displayEntries) {
-    if (index < 0 || index >= displayEntries.length) return;
-    if (_isFocusMode) return;
-    if (!mounted) return;
+  /// 从「浏览歌词」状态恢复到自动跟随当前播放行。
+  /// 用于单击歌词，以及滑动停止后的自动恢复。
+  void _resumeFollowCurrentLine({List<LyricsDisplayEntry>? displayEntries}) {
+    if (!mounted || _isFocusMode) return;
+    _autoFollowResumeTimer?.cancel();
     setState(() {
       _isFocusMode = true;
       _enteringFocusModeTriggered = true;
@@ -1675,13 +1677,32 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
       _overrideActiveIndex = null;
       _seekTargetTimestamp = null;
     });
-    // 置 -1 让下面的调度重新算一次目标行，跳到正在唱的那一句并居中。
-    _lastActiveIndex = -1;
     _scheduleScrollIfNeeded(
       force: true,
       displayEntries: displayEntries,
       itemCenters: _currentItemCenters,
     );
+  }
+
+  /// 手动滑动停下来后，如果仍在播放，3 秒后自动回到当前播放行。
+  void _scheduleAutoFollowResume() {
+    _autoFollowResumeTimer?.cancel();
+    if (!mounted || _isFocusMode) return;
+    if (!ref.read(audioIsPlayingProvider)) return;
+    _autoFollowResumeTimer = Timer(_autoFollowResumeDelay, () {
+      _autoFollowResumeTimer = null;
+      if (!mounted || _isFocusMode) return;
+      if (!ref.read(audioIsPlayingProvider)) return;
+      _resumeFollowCurrentLine();
+    });
+  }
+
+  /// 单击歌词行：不跳转，只把面板从「浏览状态」拉回跟随播放。
+  /// 若当前本来就在跟随播放，则什么也不做（避免误触打断浏览）。
+  void _handleLineTapped(int index, List<LyricsDisplayEntry> displayEntries) {
+    if (index < 0 || index >= displayEntries.length) return;
+    if (_isFocusMode) return;
+    _resumeFollowCurrentLine(displayEntries: displayEntries);
   }
 
   /// 双击歌词行：跳转到该行时间点，并进入跟随状态。
@@ -2424,6 +2445,7 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
           return Listener(
             behavior: HitTestBehavior.translucent,
             onPointerDown: (event) {
+              _autoFollowResumeTimer?.cancel();
               _activePointers++;
             },
             onPointerUp: (event) {
@@ -2433,6 +2455,7 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
                   displayEntries: displayEntries,
                   itemCenters: itemCenters,
                 );
+                _scheduleAutoFollowResume();
               }
             },
             onPointerCancel: (event) {
@@ -2441,11 +2464,13 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
                 displayEntries: displayEntries,
                 itemCenters: itemCenters,
               );
+              _scheduleAutoFollowResume();
             },
             child: NotificationListener<ScrollNotification>(
               onNotification: (notification) {
                 if (notification is UserScrollNotification) {
                   if (notification.direction != ScrollDirection.idle) {
+                    _autoFollowResumeTimer?.cancel();
                     if (_isFocusMode) {
                       setState(() {
                         _isFocusMode = false;
@@ -2454,6 +2479,8 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
                       });
                     }
                   }
+                } else if (notification is ScrollEndNotification) {
+                  _scheduleAutoFollowResume();
                 }
                 return false;
               },
