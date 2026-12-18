@@ -29,3 +29,8 @@
 #   ClassNotFoundException: Didn't find class "kotlin/Result"
 # 实测：kotlin.Result -> E3.e（一次修复后新冒出来的第二个错）。
 -keepnames class kotlin.** { *; }
+
+# audio_core JNI 回调按原始 JVM 名字查找（jniReadFromInput / jniSkipInput 等）。
+# 这些方法没有 Java 调用点，R8 会裁掉或改名，导致 FfmpegExtractor.nativeOpen
+# 抛 NoSuchMethodError 并让进程 SIGABRT。必须 -keep，不能只 -keepnames。
+-keep class com.flutter_rust_bridge.audio_core.extractor.** { *; }
