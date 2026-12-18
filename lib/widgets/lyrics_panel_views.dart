@@ -143,6 +143,8 @@ class LyricsPanelTimedLyricsView extends StatefulWidget {
     this.bottomReserveDelta = 0.0,
     required this.isFocusMode,
     this.onLineTapped,
+    this.onLineLongPressed,
+    this.onDoubleTapLine,
     required this.scrollDelta,
     required this.scrollTriggerTime,
     required this.isEnteringFocusMode,
@@ -200,6 +202,8 @@ class LyricsPanelTimedLyricsView extends StatefulWidget {
   final double bottomReserveDelta;
   final bool isFocusMode;
   final ValueChanged<int>? onLineTapped;
+  final ValueChanged<int>? onLineLongPressed;
+  final ValueChanged<int>? onDoubleTapLine;
   final double scrollDelta;
   final int scrollTriggerTime;
   final bool isEnteringFocusMode;
@@ -762,11 +766,28 @@ class _LyricsPanelTimedLyricsViewState
                               );
 
                               final Widget itemWidget;
-                              if (widget.onLineTapped != null) {
+                              final bool hasLineCallback =
+                                  widget.onLineTapped != null ||
+                                  widget.onLineLongPressed != null;
+                              if (hasLineCallback) {
+                                // 单击：只在「浏览歌词」状态下回到跟随播放，不跳转。
+                                // 双击：跳转到该行并进入跟随状态。
+                                // 长按：弹出带「详情」按钮的轻提示（本行手势优先消费，
+                                // 不会触发面板原来的长按操作菜单）。
+                                final VoidCallback? onTapLine =
+                                    widget.onLineTapped != null
+                                    ? () => widget.onLineTapped!(index)
+                                    : null;
                                 itemWidget = RepaintBoundary(
                                   child: GestureDetector(
                                     behavior: HitTestBehavior.opaque,
-                                    onTap: () => widget.onLineTapped!(index),
+                                    onTap: onTapLine,
+                                    onDoubleTap: widget.onDoubleTapLine != null
+                                        ? () => widget.onDoubleTapLine!(index)
+                                        : null,
+                                    onLongPress: widget.onLineLongPressed != null
+                                        ? () => widget.onLineLongPressed!(index)
+                                        : null,
                                     child: lineContent,
                                   ),
                                 );

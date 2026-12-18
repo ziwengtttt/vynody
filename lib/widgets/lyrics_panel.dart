@@ -1585,22 +1585,19 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
     // 计算可见区域的中心（避开底部遮挡/渐变区/安全区）
     final visibleCenter = (viewportHeight - bottomSpacers) / 2 - fadeAsymmetryShift;
 
-    final double target;
-    if (index < _currentLineHeights.length) {
-      final topOfLine = itemCenters[index] - _currentLineHeights[index] / 2;
-      final fontScale = _lastMeasuredFontScale ?? _lastBuiltFontScale ?? 1.0;
-      final offset = PlaybackPageUiTuning.appleLyricsScrollOffset(
-        fontScale,
-        isSmallWin: isSmallWin,
-      );
-      target = math.max(0.0, math.min(topOfLine - offset, maxExtent));
-    } else {
-      final targetCenter = itemCenters[index];
-      target = math.max(
-        0.0,
-        math.min(targetCenter - visibleCenter, maxExtent),
-      );
-    }
+    // 歌词内容顶部留白：itemCenters 以内容顶部为 0，滚动坐标系要再叠加这一段。
+    final double contentTopPadding = PlaybackPageUiTuning.appleLyricsTopPadding(
+      _lastMeasuredFontScale ?? _lastBuiltFontScale ?? 1.0,
+      isSmallWin: isSmallWin,
+    );
+    // 高亮行始终滚动到可见区域垂直正中。
+    final double target = math.max(
+      0.0,
+      math.min(
+        itemCenters[index] + contentTopPadding - visibleCenter,
+        maxExtent,
+      ),
+    );
 
     final currentOffset = _scrollController.offset;
     if ((target - currentOffset).abs() < 1.0) {
@@ -1610,7 +1607,7 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
       // debugPrint(
       //   '[LyricsPanel] scrollToLine '
       //   'index=$index '
-      //   'targetCenter=${targetCenter.toStringAsFixed(1)} '
+      //   'targetCenter=${(itemCenters[index] + contentTopPadding).toStringAsFixed(1)} '
       //   'visibleCenter=${visibleCenter.toStringAsFixed(1)} '
       //   'currentOffset=${_scrollController.offset.toStringAsFixed(1)} '
       //   'targetOffset=${target.toStringAsFixed(1)} '
@@ -1664,29 +1661,122 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
     }
   }
 
+  /// 单击歌词行：不跳转，只把面板从「浏览状态」拉回跟随播放。
+  /// 若当前本来就在跟随播放，则什么也不做（避免误触打断浏览）。
   void _handleLineTapped(int index, List<LyricsDisplayEntry> displayEntries) {
+    if (index < 0 || index >= displayEntries.length) return;
+    if (_isFocusMode) return;
+    if (!mounted) return;
+    setState(() {
+      _isFocusMode = true;
+      _enteringFocusModeTriggered = true;
+      _lastScrollDelta = 0.0;
+      _scrollTriggerTime = 0;
+      _overrideActiveIndex = null;
+      _seekTargetTimestamp = null;
+    });
+    // 置 -1 让下面的调度重新算一次目标行，跳到正在唱的那一句并居中。
+    _lastActiveIndex = -1;
+    _scheduleScrollIfNeeded(
+      force: true,
+      displayEntries: displayEntries,
+      itemCenters: _currentItemCenters,
+    );
+  }
+
+  /// 双击歌词行：跳转到该行时间点，并进入跟随状态。
+  void _handleLineDoubleTapped(
+    int index,
+    List<LyricsDisplayEntry> displayEntries,
+  ) {
     if (index < 0 || index >= displayEntries.length) return;
     final entry = displayEntries[index];
     if (entry.isInterlude) return;
-    final line = entry.line!;
-    if (line.isTimed) {
-      final targetPosition = _audioSeekPositionForLyricTimestamp(line.timestamp);
-      unawaited(ref.read(audioServiceProvider).seek(targetPosition));
-      setState(() {
-        _isFocusMode = true;
-        _enteringFocusModeTriggered = true;
-        _lastScrollDelta = 0.0;
-        _scrollTriggerTime = 0;
-        _overrideActiveIndex = index;
-        _seekTargetTimestamp = targetPosition;
-        _seekSetTime = DateTime.now();
-      });
-      _scheduleScrollIfNeeded(
-        force: true,
-        displayEntries: displayEntries,
-        itemCenters: _currentItemCenters,
-      );
-    }
+    final line = entry.line;
+    if (line == null || !line.isTimed) return;
+    final targetPosition = _audioSeekPositionForLyricTimestamp(line.timestamp);
+    unawaited(ref.read(audioServiceProvider).seek(targetPosition));
+    setState(() {
+      _isFocusMode = true;
+      _enteringFocusModeTriggered = true;
+      _lastScrollDelta = 0.0;
+      _scrollTriggerTime = 0;
+      _overrideActiveIndex = index;
+      _seekTargetTimestamp = targetPosition;
+      _seekSetTime = DateTime.now();
+    });
+    _scheduleScrollIfNeeded(
+      force: true,
+      displayEntries: displayEntries,
+      itemCenters: _currentItemCenters,
+    );
+  }
+
+  /// 长按歌词行：弹出一条轻提示，里面带一个「详情」按钮。
+  /// 只有点了按钮才展开完整信息，不做任何播放操作。
+  void _handleLineLongPressed(
+    int index,
+    List<LyricsDisplayEntry> displayEntries,
+  ) {
+    if (index < 0 || index >= displayEntries.length) return;
+    final entry = displayEntries[index];
+    final line = entry.line;
+    final String timeLabel = line != null && line.isTimed
+        ? _formatLyricTimestamp(line.timestamp)
+        : '--:--';
+    final String contentLabel = line != null
+        ? line.text.trim()
+        : (entry.isInterlude ? '...' : '');
+    if (!mounted) return;
+    AppSnackBar.show(
+      context,
+      ref,
+      SnackBar(
+        content: Text(
+          '$timeLabel  $contentLabel',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        duration: const Duration(seconds: 4),
+        action: SnackBarAction(
+          label: '详情',
+          onPressed: () {
+            if (!mounted) return;
+            showDialog<void>(
+              context: context,
+              builder: (dialogContext) => AlertDialog(
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      timeLabel,
+                      style: Theme.of(dialogContext).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(contentLabel.isEmpty ? '—' : contentLabel),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: const Text('关闭'),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  String _formatLyricTimestamp(Duration timestamp) {
+    final totalMs = timestamp.inMilliseconds;
+    final minutes = (totalMs ~/ 60000).toString().padLeft(2, '0');
+    final seconds = ((totalMs ~/ 1000) % 60).toString().padLeft(2, '0');
+    final centis = ((totalMs % 1000) ~/ 10).toString().padLeft(2, '0');
+    return '$minutes:$seconds.$centis';
   }
 
   int _activeLineIndex(
@@ -2308,6 +2398,12 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
             isFocusMode: _isFocusMode,
             onLineTapped: (index) {
               _handleLineTapped(index, displayEntries);
+            },
+            onDoubleTapLine: (index) {
+              _handleLineDoubleTapped(index, displayEntries);
+            },
+            onLineLongPressed: (index) {
+              _handleLineLongPressed(index, displayEntries);
             },
             scrollDelta: _lastScrollDelta,
             scrollTriggerTime: _scrollTriggerTime,
