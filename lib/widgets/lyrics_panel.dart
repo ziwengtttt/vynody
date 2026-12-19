@@ -27,6 +27,7 @@ import '../dialogs/lyrics_font_picker_dialog.dart';
 import '../dialogs/lyrics_options_sheet.dart';
 import '../utils/app_snack_bar.dart';
 import 'package:vynody/player/audio/audio_riverpod.dart';
+import 'package:vynody/player/lyrics/bilingual_lyrics_display.dart';
 import 'package:vynody/player/lyrics/lyrics_controller.dart';
 import 'package:vynody/player/lyrics/lyrics_controller_state.dart';
 import 'package:vynody/player/lyrics/lyrics_riverpod.dart';
