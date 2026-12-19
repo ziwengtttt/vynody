@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:vynody/player/audio/audio_service.dart' as app; // To distinguish from package:audio_service
+import 'package:vynody/player/lyrics/floating_lyrics_lifecycle.dart';
 import 'package:vynody/player/platform/android_integration_service.dart';
 
 class MyAudioHandler extends BaseAudioHandler with SeekHandler {
@@ -126,6 +128,22 @@ class MyAudioHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> seek(Duration position) => appAudio.seek(position);
+
+  static const MethodChannel _lyricsChannel = MethodChannel(
+    'app.vynody.player/status_bar_lyrics',
+  );
+
+  @override
+  Future<void> onTaskRemoved() async {
+    await super.onTaskRemoved();
+    if (!Platform.isAndroid) return;
+    FloatingLyricsLifecycle.notifyTaskRemoved();
+    try {
+      await _lyricsChannel.invokeMethod<void>('notifyAppTaskRemoved');
+    } catch (_) {
+      // The native bridge may already be gone during process teardown.
+    }
+  }
 
   void updateAndroidExclusiveVolume({
     required bool exclusiveActive,

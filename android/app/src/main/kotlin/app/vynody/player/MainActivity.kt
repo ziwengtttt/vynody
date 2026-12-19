@@ -126,9 +126,53 @@ class MainActivity : AudioServiceActivity() {
                     statusBarLyricsBridge.sendLyricClearBroadcast()
                     result.success(null)
                 }
+                "isFlymeDevice" -> {
+                    result.success(statusBarLyricsBridge.isFlymeSystem())
+                }
+                "hasOverlayPermission" -> {
+                    result.success(FloatingLyricsOverlay.hasPermission(this))
+                }
+                "requestOverlayPermission" -> {
+                    FloatingLyricsOverlay.requestPermission(this)
+                    result.success(true)
+                }
+                "updateFloatingLyric" -> {
+                    val text = call.argument<String>("text") ?: ""
+                    val translation = call.argument<String>("translation") ?: ""
+                    val isPlaying = call.argument<Boolean>("isPlaying") ?: true
+                    result.success(
+                        FloatingLyricsOverlay.update(
+                            this,
+                            text,
+                            translation,
+                            isPlaying,
+                        ),
+                    )
+                }
+                "hideFloatingLyric" -> {
+                    FloatingLyricsOverlay.hide()
+                    result.success(null)
+                }
+                "notifyAppTaskRemoved" -> {
+                    FloatingLyricsOverlay.onTaskRemoved()
+                    result.success(null)
+                }
+                "sendFloatingClockHideBroadcast" -> {
+                    statusBarLyricsBridge.sendFloatingClockHideBroadcast()
+                    result.success(null)
+                }
+                "sendFloatingClockShowBroadcast" -> {
+                    statusBarLyricsBridge.sendFloatingClockShowBroadcast()
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        FloatingLyricsOverlay.onActivityResumed()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

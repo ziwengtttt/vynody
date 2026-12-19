@@ -635,6 +635,7 @@ class AudioService extends Notifier<AudioSnapshot> {
     _lastExternalLyricsEnabled = !kIsWeb &&
         Platform.isAndroid &&
         (settingsService.enableStatusBarLyrics ||
+            settingsService.enableFloatingLyrics ||
             settingsService.enableMacroDroidLyrics);
 
     _sessionManager = PlaybackSessionManager();
@@ -766,6 +767,7 @@ class AudioService extends Notifier<AudioSnapshot> {
       final externalLyricsEnabled = !kIsWeb &&
           Platform.isAndroid &&
           (settingsService.enableStatusBarLyrics ||
+              settingsService.enableFloatingLyrics ||
               settingsService.enableMacroDroidLyrics);
       if (_lastExternalLyricsEnabled != externalLyricsEnabled) {
         _lastExternalLyricsEnabled = externalLyricsEnabled;

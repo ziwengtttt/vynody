@@ -21,6 +21,10 @@ class StatusBarLyricsBridge(private val context: Context) {
         const val MACRODROID_PACKAGE = "com.arlosoft.macrodroid"
         const val ACTION_LYRIC_UPDATE = "app.vynody.player.LYRIC_UPDATE"
         const val ACTION_LYRIC_CLEAR = "app.vynody.player.LYRIC_CLEAR"
+        const val ACTION_FLOATING_CLOCK_HIDE =
+            "app.vynody.player.FLOATING_LYRICS_CLOCK_HIDE"
+        const val ACTION_FLOATING_CLOCK_SHOW =
+            "app.vynody.player.FLOATING_LYRICS_CLOCK_SHOW"
 
         private const val CHANNEL_NAME = "Vynody 状态栏歌词"
         private const val CHANNEL_DESCRIPTION = "在魅族状态栏显示当前播放歌词"
@@ -42,6 +46,15 @@ class StatusBarLyricsBridge(private val context: Context) {
 
     fun isStatusBarLyricsSupported(): Boolean =
         alwaysShowTickerFlag() != null && onlyUpdateTickerFlag() != null
+
+    fun isFlymeSystem(): Boolean {
+        val brand = Build.BRAND.orEmpty().lowercase()
+        val manufacturer = Build.MANUFACTURER.orEmpty().lowercase()
+        val display = Build.DISPLAY.orEmpty().lowercase()
+        return brand.contains("meizu") ||
+            manufacturer.contains("meizu") ||
+            display.contains("flyme")
+    }
 
     private fun hasNotificationPermission(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -139,5 +152,13 @@ class StatusBarLyricsBridge(private val context: Context) {
 
     fun sendLyricClearBroadcast() {
         sendMacroDroidBroadcast(ACTION_LYRIC_CLEAR, emptyMap())
+    }
+
+    fun sendFloatingClockHideBroadcast() {
+        sendMacroDroidBroadcast(ACTION_FLOATING_CLOCK_HIDE, emptyMap())
+    }
+
+    fun sendFloatingClockShowBroadcast() {
+        sendMacroDroidBroadcast(ACTION_FLOATING_CLOCK_SHOW, emptyMap())
     }
 }

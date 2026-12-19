@@ -936,6 +936,7 @@ class SettingsService extends ChangeNotifier {
   static const String _keyDesktopLyricsWindowX = 'desktop_lyrics_window_x';
   static const String _keyDesktopLyricsWindowY = 'desktop_lyrics_window_y';
   static const String _keyEnableStatusBarLyrics = 'enable_status_bar_lyrics';
+  static const String _keyEnableFloatingLyrics = 'enable_floating_lyrics';
   static const String _keyEnableMacroDroidLyrics =
       'enable_macro_droid_lyrics';
   static const String _keyHasShownOnboarding = 'has_shown_onboarding';
@@ -2910,6 +2911,13 @@ class SettingsService extends ChangeNotifier {
 
   late final _enableStatusBarLyricsProperty = SettingProperty<bool>(
     key: _keyEnableStatusBarLyrics,
+    defaultValue: false,
+    prefs: _prefs,
+    onChanged: notifyListeners,
+  );
+
+  late final _enableFloatingLyricsProperty = SettingProperty<bool>(
+    key: _keyEnableFloatingLyrics,
     defaultValue: false,
     prefs: _prefs,
     onChanged: notifyListeners,
@@ -4895,6 +4903,11 @@ class SettingsService extends ChangeNotifier {
   bool get enableStatusBarLyrics => _enableStatusBarLyricsProperty.value;
   set enableStatusBarLyrics(bool value) {
     _enableStatusBarLyricsProperty.value = value;
+  }
+
+  bool get enableFloatingLyrics => _enableFloatingLyricsProperty.value;
+  set enableFloatingLyrics(bool value) {
+    _enableFloatingLyricsProperty.value = value;
   }
 
   bool get enableMacroDroidLyrics => _enableMacroDroidLyricsProperty.value;

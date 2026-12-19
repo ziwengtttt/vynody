@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:scoped_file_access/scoped_file_access.dart';
 import 'package:vynody/dialogs/ai_guide_dialog.dart';
 import 'package:vynody/l10n/app_localizations.dart';
+import 'package:vynody/player/lyrics/floating_lyrics_bridge.dart';
 import 'package:vynody/player/lyrics/lyrics_cache_models.dart';
 import 'package:vynody/player/lyrics/lyrics_cache_repository.dart';
 import 'package:vynody/player/lyrics/lyrics_import_export_service.dart';
@@ -916,40 +917,101 @@ class LyricsSection extends ConsumerWidget {
     SettingsService settings,
   ) {
     final isZh = Localizations.localeOf(context).languageCode.startsWith('zh');
-    return SettingsGroupCard(
-      title: isZh ? '状态栏与外部歌词' : 'Status Bar & External Lyrics',
-      icon: AppIcons.pick(
-        AppIcons.lyrics,
-        Icons.notifications_active_rounded,
-      ),
-      children: [
-        SwitchListTile(
-          title: Text(isZh ? '魅族状态栏歌词' : 'Flyme status bar lyrics'),
-          subtitle: Text(
-            isZh
-                ? '使用 Flyme 通知 ticker 在状态栏显示当前歌词，仅支持的魅族系统生效。'
-                : 'Show the current lyric in the status bar using Flyme notification ticker. Supported Flyme devices only.',
+    return FutureBuilder<bool>(
+      future: FloatingLyricsBridge.isFlymeDevice(),
+      builder: (context, snapshot) {
+        final isFlyme = snapshot.data;
+        final children = <Widget>[];
+
+        if (isFlyme == true) {
+          children.add(
+            SwitchListTile(
+              title: Text(
+                isZh ? '魅族状态栏歌词' : 'Flyme status bar lyrics',
+              ),
+              subtitle: Text(
+                isZh
+                    ? '使用 Flyme 通知 ticker 在状态栏显示当前歌词，仅支持的魅族系统生效。'
+                    : 'Show the current lyric in the status bar using Flyme notification ticker. Supported Flyme devices only.',
+              ),
+              value: settings.enableStatusBarLyrics,
+              onChanged: (value) {
+                settings.enableStatusBarLyrics = value;
+              },
+            ),
+          );
+        }
+
+        if (isFlyme == false) {
+          children.add(
+            SwitchListTile(
+              title: Text(isZh ? '悬浮歌词' : 'Floating lyrics'),
+              subtitle: Text(
+                isZh
+                    ? '由 Vynody 在其他应用上方显示可拖动的歌词窗口；首次开启需要悬浮窗权限。'
+                    : 'Display draggable lyrics over other apps. Overlay permission is required.',
+              ),
+              value: settings.enableFloatingLyrics,
+              onChanged: (value) async {
+                settings.enableFloatingLyrics = value;
+                if (!value) return;
+                final granted =
+                    await FloatingLyricsBridge.hasOverlayPermission();
+                if (!granted) {
+                  await FloatingLyricsBridge.requestOverlayPermission();
+                }
+              },
+            ),
+          );
+          if (settings.enableFloatingLyrics) {
+            children.add(
+              ListTile(
+                leading: const Icon(Icons.layers_rounded),
+                title: Text(isZh ? '悬浮窗权限' : 'Overlay permission'),
+                subtitle: Text(
+                  isZh
+                      ? '若悬浮歌词未显示，请允许 Vynody 显示在其他应用上层。'
+                      : 'Allow Vynody to display over other apps if floating lyrics do not appear.',
+                ),
+                trailing: FilledButton.tonal(
+                  onPressed: () {
+                    FloatingLyricsBridge.requestOverlayPermission();
+                  },
+                  child: Text(isZh ? '授权' : 'Grant'),
+                ),
+              ),
+            );
+          }
+        }
+
+        children.add(
+          SwitchListTile(
+            title: Text(
+              isZh ? '发送歌词给 MacroDroid' : 'Send lyrics to MacroDroid',
+            ),
+            subtitle: Text(
+              isZh
+                  ? '发送带歌词 extras 的广播，MacroDroid 可用 Intent Received 触发器读取变量。'
+                  : 'Broadcast lyric extras for MacroDroid Intent Received triggers.',
+            ),
+            value: settings.enableMacroDroidLyrics,
+            onChanged: (value) {
+              settings.enableMacroDroidLyrics = value;
+            },
           ),
-          value: settings.enableStatusBarLyrics,
-          onChanged: (value) {
-            settings.enableStatusBarLyrics = value;
-          },
-        ),
-        SwitchListTile(
-          title: Text(
-            isZh ? '发送歌词给 MacroDroid' : 'Send lyrics to MacroDroid',
+        );
+
+        return SettingsGroupCard(
+          title: isFlyme == false
+              ? (isZh ? '悬浮歌词与外部输出' : 'Floating Lyrics & External Output')
+              : (isZh ? '状态栏与外部歌词' : 'Status Bar & External Lyrics'),
+          icon: AppIcons.pick(
+            AppIcons.lyrics,
+            Icons.notifications_active_rounded,
           ),
-          subtitle: Text(
-            isZh
-                ? '发送带歌词 extras 的广播，MacroDroid 可用 Intent Received 触发器读取变量。'
-                : 'Broadcast lyric extras for MacroDroid Intent Received triggers.',
-          ),
-          value: settings.enableMacroDroidLyrics,
-          onChanged: (value) {
-            settings.enableMacroDroidLyrics = value;
-          },
-        ),
-      ],
+          children: children,
+        );
+      },
     );
   }
 
