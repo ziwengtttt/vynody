@@ -640,6 +640,9 @@ class _MainLayoutState extends ConsumerState<MainLayout>
     if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
       ref.read(desktopLyricsManagerProvider);
     }
+    if (Platform.isAndroid) {
+      ref.read(externalLyricsManagerProvider);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (shouldOpenPlaybackInitially) {

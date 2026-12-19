@@ -17,6 +17,7 @@ class MainActivity : AudioServiceActivity() {
     private val MEDIA_OBSERVER_CHANNEL = "app.vynody.player/media_observer"
     private val BATTERY_CHANNEL = "app.vynody.player/battery"
     private val VOLUME_KEY_CHANNEL = "app.vynody.player/volume_key"
+    private val STATUS_BAR_LYRICS_CHANNEL = "app.vynody.player/status_bar_lyrics"
 
     private var eventSink: EventChannel.EventSink? = null
     private var contentObserver: ContentObserver? = null
@@ -91,6 +92,38 @@ class MainActivity : AudioServiceActivity() {
             when (call.method) {
                 "setInterceptVolumeKeys" -> {
                     interceptVolumeKeys = call.argument<Boolean>("enabled") ?: false
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        val statusBarLyricsBridge = StatusBarLyricsBridge(applicationContext)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            STATUS_BAR_LYRICS_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "isStatusBarLyricsSupported" -> {
+                    result.success(statusBarLyricsBridge.isStatusBarLyricsSupported())
+                }
+                "updateStatusBarLyric" -> {
+                    val text = call.argument<String>("text") ?: ""
+                    result.success(statusBarLyricsBridge.updateStatusBarLyric(text))
+                }
+                "clearStatusBarLyric" -> {
+                    statusBarLyricsBridge.clearStatusBarLyric()
+                    result.success(null)
+                }
+                "sendLyricBroadcast" -> {
+                    val extras = (call.arguments as? Map<*, *>)?.entries?.associate {
+                        it.key.toString() to (it.value?.toString() ?: "")
+                    } ?: emptyMap()
+                    statusBarLyricsBridge.sendLyricBroadcast(extras)
+                    result.success(null)
+                }
+                "sendLyricClearBroadcast" -> {
+                    statusBarLyricsBridge.sendLyricClearBroadcast()
                     result.success(null)
                 }
                 else -> result.notImplemented()

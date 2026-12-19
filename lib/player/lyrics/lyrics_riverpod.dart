@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:vynody/player/lyrics/desktop_lyrics_manager.dart';
+import 'package:vynody/player/lyrics/external_lyrics_manager.dart';
 import 'package:vynody/models/music_file.dart';
 import 'package:vynody/player/lyrics/lyrics_controller_dependencies.dart';
 import 'package:vynody/player/lyrics/lyrics_cache_repository.dart';
@@ -127,6 +128,12 @@ final lyricsLayoutRevisionProvider =
 
 final desktopLyricsManagerProvider = Provider<DesktopLyricsManager>((ref) {
   final manager = DesktopLyricsManager(ref);
+  ref.onDispose(() => manager.dispose());
+  return manager;
+});
+
+final externalLyricsManagerProvider = Provider<ExternalLyricsManager>((ref) {
+  final manager = ExternalLyricsManager(ref);
   ref.onDispose(() => manager.dispose());
   return manager;
 });

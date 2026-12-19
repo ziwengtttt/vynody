@@ -935,6 +935,9 @@ class SettingsService extends ChangeNotifier {
   static const String _keyDesktopLyricsShowBackground = 'desktop_lyrics_show_background';
   static const String _keyDesktopLyricsWindowX = 'desktop_lyrics_window_x';
   static const String _keyDesktopLyricsWindowY = 'desktop_lyrics_window_y';
+  static const String _keyEnableStatusBarLyrics = 'enable_status_bar_lyrics';
+  static const String _keyEnableMacroDroidLyrics =
+      'enable_macro_droid_lyrics';
   static const String _keyHasShownOnboarding = 'has_shown_onboarding';
   static const String _keyHasShownCoverTapLyricTip =
       'has_shown_cover_tap_lyric_tip';
@@ -2900,6 +2903,20 @@ class SettingsService extends ChangeNotifier {
 
   late final _desktopLyricsLockedProperty = SettingProperty<bool>(
     key: _keyDesktopLyricsLocked,
+    defaultValue: false,
+    prefs: _prefs,
+    onChanged: notifyListeners,
+  );
+
+  late final _enableStatusBarLyricsProperty = SettingProperty<bool>(
+    key: _keyEnableStatusBarLyrics,
+    defaultValue: false,
+    prefs: _prefs,
+    onChanged: notifyListeners,
+  );
+
+  late final _enableMacroDroidLyricsProperty = SettingProperty<bool>(
+    key: _keyEnableMacroDroidLyrics,
     defaultValue: false,
     prefs: _prefs,
     onChanged: notifyListeners,
@@ -4873,6 +4890,16 @@ class SettingsService extends ChangeNotifier {
   bool get desktopLyricsLocked => _desktopLyricsLockedProperty.value;
   set desktopLyricsLocked(bool value) {
     _desktopLyricsLockedProperty.value = value;
+  }
+
+  bool get enableStatusBarLyrics => _enableStatusBarLyricsProperty.value;
+  set enableStatusBarLyrics(bool value) {
+    _enableStatusBarLyricsProperty.value = value;
+  }
+
+  bool get enableMacroDroidLyrics => _enableMacroDroidLyricsProperty.value;
+  set enableMacroDroidLyrics(bool value) {
+    _enableMacroDroidLyricsProperty.value = value;
   }
 
   double get desktopLyricsFontSize => _desktopLyricsFontSizeProperty.value;

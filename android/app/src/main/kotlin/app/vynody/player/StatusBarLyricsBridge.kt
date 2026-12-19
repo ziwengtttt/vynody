@@ -1,0 +1,142 @@
+package app.vynody.player
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+
+/**
+ * Flyme status bar lyrics (notification ticker + private notification flags)
+ * and a small broadcast bridge for MacroDroid.
+ */
+class StatusBarLyricsBridge(private val context: Context) {
+    companion object {
+        const val CHANNEL_ID = "app.vynody.player.channel.status_lyrics"
+        const val NOTIFICATION_ID = 9101
+        const val MACRODROID_PACKAGE = "com.arlosoft.macrodroid"
+        const val ACTION_LYRIC_UPDATE = "app.vynody.player.LYRIC_UPDATE"
+        const val ACTION_LYRIC_CLEAR = "app.vynody.player.LYRIC_CLEAR"
+
+        private const val CHANNEL_NAME = "Vynody 状态栏歌词"
+        private const val CHANNEL_DESCRIPTION = "在魅族状态栏显示当前播放歌词"
+    }
+
+    private val notificationManager: NotificationManager?
+        get() = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+
+    private fun privateFlag(name: String): Int? {
+        return try {
+            Notification::class.java.getField(name).getInt(null)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun alwaysShowTickerFlag(): Int? = privateFlag("FLAG_ALWAYS_SHOW_TICKER")
+    private fun onlyUpdateTickerFlag(): Int? = privateFlag("FLAG_ONLY_UPDATE_TICKER")
+
+    fun isStatusBarLyricsSupported(): Boolean =
+        alwaysShowTickerFlag() != null && onlyUpdateTickerFlag() != null
+
+    private fun hasNotificationPermission(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        }
+        return true
+    }
+
+    private fun ensureChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = notificationManager ?: return
+        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            CHANNEL_NAME,
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = CHANNEL_DESCRIPTION
+            setSound(null, null)
+            enableVibration(false)
+            setShowBadge(false)
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    fun updateStatusBarLyric(text: String): Boolean {
+        if (!isStatusBarLyricsSupported()) return false
+        if (!hasNotificationPermission()) return false
+        val alwaysFlag = alwaysShowTickerFlag() ?: return false
+        val onlyUpdateFlag = onlyUpdateTickerFlag() ?: return false
+
+        val manager = notificationManager ?: return false
+        ensureChannel()
+
+        val builder = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_status_bar_lyric_blank)
+            .setContentTitle("Vynody")
+            .setContentText(text)
+            .setTicker(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(false)
+            .setShowWhen(false)
+            .setSilent(true)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+
+        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launchIntent ->
+            val intent = launchIntent.apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+            builder.setContentIntent(
+                PendingIntent.getActivity(
+                    context,
+                    0,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
+        }
+
+        return try {
+            val notification = builder.build()
+            notification.flags = notification.flags or alwaysFlag or onlyUpdateFlag
+            manager.notify(NOTIFICATION_ID, notification)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun clearStatusBarLyric() {
+        try {
+            notificationManager?.cancel(NOTIFICATION_ID)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun sendMacroDroidBroadcast(action: String, extras: Map<String, String>) {
+        val intent = Intent(action).apply {
+            setPackage(MACRODROID_PACKAGE)
+            addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+            extras.forEach { (key, value) -> putExtra(key, value) }
+        }
+        try {
+            context.sendBroadcast(intent)
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun sendLyricBroadcast(extras: Map<String, String>) {
+        sendMacroDroidBroadcast(ACTION_LYRIC_UPDATE, extras)
+    }
+
+    fun sendLyricClearBroadcast() {
+        sendMacroDroidBroadcast(ACTION_LYRIC_CLEAR, emptyMap())
+    }
+}

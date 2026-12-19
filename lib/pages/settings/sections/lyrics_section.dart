@@ -911,6 +911,48 @@ class LyricsSection extends ConsumerWidget {
     );
   }
 
+  Widget _buildAndroidLyricsOutputGroup(
+    BuildContext context,
+    SettingsService settings,
+  ) {
+    final isZh = Localizations.localeOf(context).languageCode.startsWith('zh');
+    return SettingsGroupCard(
+      title: isZh ? '状态栏与外部歌词' : 'Status Bar & External Lyrics',
+      icon: AppIcons.pick(
+        AppIcons.lyrics,
+        Icons.notifications_active_rounded,
+      ),
+      children: [
+        SwitchListTile(
+          title: Text(isZh ? '魅族状态栏歌词' : 'Flyme status bar lyrics'),
+          subtitle: Text(
+            isZh
+                ? '使用 Flyme 通知 ticker 在状态栏显示当前歌词，仅支持的魅族系统生效。'
+                : 'Show the current lyric in the status bar using Flyme notification ticker. Supported Flyme devices only.',
+          ),
+          value: settings.enableStatusBarLyrics,
+          onChanged: (value) {
+            settings.enableStatusBarLyrics = value;
+          },
+        ),
+        SwitchListTile(
+          title: Text(
+            isZh ? '发送歌词给 MacroDroid' : 'Send lyrics to MacroDroid',
+          ),
+          subtitle: Text(
+            isZh
+                ? '发送带歌词 extras 的广播，MacroDroid 可用 Intent Received 触发器读取变量。'
+                : 'Broadcast lyric extras for MacroDroid Intent Received triggers.',
+          ),
+          value: settings.enableMacroDroidLyrics,
+          onChanged: (value) {
+            settings.enableMacroDroidLyrics = value;
+          },
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
@@ -926,6 +968,8 @@ class LyricsSection extends ConsumerWidget {
         ),
         if (!kIsWeb && (Platform.isWindows || Platform.isMacOS))
           _buildDesktopLyricsGroup(context, settings),
+        if (!kIsWeb && Platform.isAndroid)
+          _buildAndroidLyricsOutputGroup(context, settings),
         SettingsGroupCard(
           title: l10n.lyricsSectionTitle,
           icon: AppIcons.pick(AppIcons.sliders, Icons.tune_rounded),
