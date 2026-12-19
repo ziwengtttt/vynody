@@ -313,6 +313,7 @@ class AudioService extends Notifier<AudioSnapshot> {
   void Function(String message)? _remotePlaybackErrorHandler;
   bool _isLyricsActive = false;
   bool _lastDesktopLyricsEnabled = false;
+  bool _lastExternalLyricsEnabled = false;
   Timer? _sleepTimer;
   DateTime? _sleepTimerEndAt;
   Duration? _sleepTimerDuration;
@@ -631,6 +632,10 @@ class AudioService extends Notifier<AudioSnapshot> {
     _lastDesktopLyricsEnabled = !kIsWeb &&
         (Platform.isWindows || Platform.isLinux || Platform.isMacOS) &&
         settingsService.enableDesktopLyrics;
+    _lastExternalLyricsEnabled = !kIsWeb &&
+        Platform.isAndroid &&
+        (settingsService.enableStatusBarLyrics ||
+            settingsService.enableMacroDroidLyrics);
 
     _sessionManager = PlaybackSessionManager();
     final initialHead = _sessionManager.loadHeadSync(settingsService.prefs);
@@ -754,6 +759,18 @@ class AudioService extends Notifier<AudioSnapshot> {
          _lastDesktopLyricsEnabled = desktopLyricsEnabled;
          _syncBackgroundThrottle();
          if (desktopLyricsEnabled) {
+          ensureLyricsLoadedForCurrentSong();
+        }
+      }
+
+      final externalLyricsEnabled = !kIsWeb &&
+          Platform.isAndroid &&
+          (settingsService.enableStatusBarLyrics ||
+              settingsService.enableMacroDroidLyrics);
+      if (_lastExternalLyricsEnabled != externalLyricsEnabled) {
+        _lastExternalLyricsEnabled = externalLyricsEnabled;
+        _syncBackgroundThrottle();
+        if (externalLyricsEnabled) {
           ensureLyricsLoadedForCurrentSong();
         }
       }
@@ -2350,7 +2367,8 @@ class AudioService extends Notifier<AudioSnapshot> {
   void _syncBackgroundThrottle() {
     final shouldThrottle =
         (_isAppBackgrounded || _isWindowMinimized) &&
-        !_lastDesktopLyricsEnabled;
+        !_lastDesktopLyricsEnabled &&
+        !_lastExternalLyricsEnabled;
     final changed = _uiNotificationsThrottled != shouldThrottle;
     _uiNotificationsThrottled = shouldThrottle;
     _player.setBackgroundThrottled(shouldThrottle);
