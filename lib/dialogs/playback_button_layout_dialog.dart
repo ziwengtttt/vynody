@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
+import 'package:vynody/player/lyrics/floating_lyrics_bridge.dart';
+import 'package:vynody/player/lyrics/system_lyrics_button.dart';
 import 'package:vynody/player/settings/settings_service.dart';
 import 'package:vynody/utils/app_icons.dart';
 
@@ -62,7 +64,19 @@ final List<ButtonItemInfo> allPlaybackCandidateButtons = [
     icon: AppIcons.pick(AppIcons.volumeHigh, Icons.volume_up_rounded),
     getLabel: _getVolumeLabel,
   ),
+  ButtonItemInfo(
+    key: 'system_lyrics',
+    icon: AppIcons.pick(AppIcons.lyrics, Icons.subtitles_rounded),
+    getLabel: _getSystemLyricsLabel,
+  ),
 ];
+
+List<ButtonItemInfo> get visiblePlaybackCandidateButtons =>
+    FloatingLyricsBridge.isSupported
+        ? allPlaybackCandidateButtons
+        : allPlaybackCandidateButtons
+              .where((button) => button.key != 'system_lyrics')
+              .toList(growable: false);
 
 String _getMoreLabel(AppLocalizations l10n) => l10n.btnMore;
 String _getFavoriteLabel(AppLocalizations l10n) => l10n.btnFavorite;
@@ -73,6 +87,8 @@ String _getSleepTimerLabel(AppLocalizations l10n) => l10n.btnSleepTimer;
 String _getEqualizerLabel(AppLocalizations l10n) => l10n.btnEqualizer;
 String _getVisualizerLabel(AppLocalizations l10n) => l10n.btnVisualizer;
 String _getVolumeLabel(AppLocalizations l10n) => l10n.btnVolume;
+String _getSystemLyricsLabel(AppLocalizations l10n) =>
+    systemLyricsButtonLabel(l10n);
 
 ButtonItemInfo getButtonItemInfo(String key) {
   return allPlaybackCandidateButtons.firstWhere(
@@ -337,7 +353,7 @@ class _PlaybackButtonLayoutViewState extends State<PlaybackButtonLayoutView> {
                             onSelected: (newKey) {
                               _replaceTopButtonAt(index, newKey);
                             },
-                            itemBuilder: (context) => allPlaybackCandidateButtons.map((btn) {
+                            itemBuilder: (context) => visiblePlaybackCandidateButtons.map((btn) {
                               return PopupMenuItem<String>(
                                 value: btn.key,
                                 child: Row(
@@ -561,7 +577,7 @@ class _PlaybackButtonLayoutViewState extends State<PlaybackButtonLayoutView> {
               ],
             ),
           ),
-          itemBuilder: (context) => allPlaybackCandidateButtons.map((item) {
+          itemBuilder: (context) => visiblePlaybackCandidateButtons.map((item) {
             final isSelected = item.key == value;
             return PopupMenuItem<String>(
               value: item.key,

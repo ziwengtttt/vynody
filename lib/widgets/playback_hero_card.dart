@@ -86,6 +86,7 @@ class PlaybackHeroCard extends ConsumerStatefulWidget {
     this.onTagCompletionLongPress,
     this.onSleepTimerTap,
     this.onEqualizerTap,
+    this.onToggleSystemLyrics,
     this.onPrevious,
     this.onPlayPause,
     this.onNext,
@@ -138,6 +139,7 @@ class PlaybackHeroCard extends ConsumerStatefulWidget {
   final VoidCallback? onTagCompletionLongPress;
   final VoidCallback? onSleepTimerTap;
   final VoidCallback? onEqualizerTap;
+  final VoidCallback? onToggleSystemLyrics;
   final VoidCallback? onPrevious;
   final VoidCallback? onPlayPause;
   final VoidCallback? onNext;
@@ -648,6 +650,8 @@ class _PlaybackHeroCardState extends ConsumerState<PlaybackHeroCard>
                             widget.onSleepTimerTap,
                         onEqualizerTap:
                             widget.onEqualizerTap,
+                        onToggleSystemLyrics:
+                            widget.onToggleSystemLyrics,
                         onPrevious: widget.onPrevious,
                         onPlayPause: widget.onPlayPause,
                         onNext: widget.onNext,
@@ -953,6 +957,8 @@ class _PlaybackHeroCardState extends ConsumerState<PlaybackHeroCard>
                                               widget.onSleepTimerTap,
                                           onEqualizerTap:
                                               widget.onEqualizerTap,
+                                          onToggleSystemLyrics:
+                                              widget.onToggleSystemLyrics,
                                           onPrevious: widget.onPrevious,
                                           onPlayPause: widget.onPlayPause,
                                           onNext: widget.onNext,
@@ -1017,6 +1023,8 @@ class _PlaybackHeroCardState extends ConsumerState<PlaybackHeroCard>
                                             widget.onSleepTimerTap,
                                         onEqualizerTap:
                                             widget.onEqualizerTap,
+                                        onToggleSystemLyrics:
+                                            widget.onToggleSystemLyrics,
                                         onVolumeTap: widget.onVolumeTap,
                                         onVolumeScroll:
                                             widget.onVolumeScroll,

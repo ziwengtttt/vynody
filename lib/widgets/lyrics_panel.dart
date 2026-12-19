@@ -157,6 +157,7 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
   String? _lastMeasuredLatinFont;
   String? _lastMeasuredCjkFont;
   bool? _lastMeasuredShowTranslation;
+  bool? _lastMeasuredOnlyShowChinese;
   ({List<double> heights, List<double> itemCenters, List<double> anchorCenters})? _cachedLineMetrics;
 
   Widget? _cachedLyricsView;
@@ -179,6 +180,7 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
   Animation<double>? _lastBuiltBottomReserveProgress;
   double? _lastBuiltBottomReserveDelta;
   bool? _lastBuiltShowTranslation;
+  bool? _lastBuiltOnlyShowChinese;
   bool? _lastBuiltShowWordByWord;
   int? _lastBuiltTimelineOffsetMs;
   int? _lastBuiltLayoutRevision;
@@ -278,6 +280,7 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
     required double maxWidth,
     required double lyricsFontScale,
     required bool hasTimedLyrics,
+    required bool onlyShowChinese,
     required BuildContext context,
   }) {
     final effectiveLang = ref
@@ -299,6 +302,7 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
         _lastMeasuredLatinFont == latinFont &&
         _lastMeasuredCjkFont == cjkFont &&
         _lastMeasuredShowTranslation == showTranslation &&
+        _lastMeasuredOnlyShowChinese == onlyShowChinese &&
         _cachedLineMetrics != null) {
       return _cachedLineMetrics!;
     }
@@ -408,7 +412,7 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
 
       final line = entry.line!;
       final originalIndex = entry.originalIndex!;
-      final translated =
+      final rawTranslation =
           lyrics
               ?.translatedLineAt(
                 originalIndex,
@@ -416,10 +420,19 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
               )
               .trim() ??
           '';
+      final resolved = BilingualLyricsDisplay.resolve(
+        original: line.text,
+        translation: rawTranslation,
+        lyrics: lyrics,
+        originalIndex: originalIndex,
+        chineseOnly: onlyShowChinese,
+      );
+      final displayLineText = resolved.text;
+      final translated = resolved.translation.trim();
 
       // 1. Calculate main text height
       final textPainter = TextPainter(
-        text: TextSpan(text: line.text, style: lineStyle),
+        text: TextSpan(text: displayLineText, style: lineStyle),
         textDirection: textDirection,
         textScaler: textScaler,
       )..layout(maxWidth: math.max(0.0, layoutMaxWidth));
@@ -462,6 +475,7 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
     _lastMeasuredLatinFont = latinFont;
     _lastMeasuredCjkFont = cjkFont;
     _lastMeasuredShowTranslation = showTranslation;
+    _lastMeasuredOnlyShowChinese = onlyShowChinese;
     _cachedLineMetrics = result;
 
     return result;
@@ -2011,6 +2025,9 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
     final showLyricsTranslation = ref.watch(
       settingsServiceProvider.select((settings) => settings.showLyricsTranslation),
     );
+    final onlyShowChinese = ref.watch(
+      settingsServiceProvider.select((settings) => settings.onlyShowChineseLyrics),
+    );
     final showLyricsWordByWord = ref.watch(
       settingsServiceProvider.select((settings) => settings.showLyricsWordByWord),
     );
@@ -2173,6 +2190,7 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
           maxWidth: constraints.maxWidth,
           lyricsFontScale: calculatedFontScale,
           hasTimedLyrics: hasTimedLyrics,
+          onlyShowChinese: onlyShowChinese,
           context: context,
         );
         final lineHeights = lineMetrics.heights;
@@ -2338,6 +2356,7 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
             widget.bottomReserveProgress != _lastBuiltBottomReserveProgress ||
             widget.bottomReserveDelta != _lastBuiltBottomReserveDelta ||
             showLyricsTranslation != _lastBuiltShowTranslation ||
+            onlyShowChinese != _lastBuiltOnlyShowChinese ||
             showLyricsWordByWord != _lastBuiltShowWordByWord ||
             _timelineOffsetMilliseconds != _lastBuiltTimelineOffsetMs ||
             isLyricsBlurEnabled != _lastBuiltIsBlurEnabled ||
@@ -2373,6 +2392,7 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
           _lastBuiltBottomReserveProgress = widget.bottomReserveProgress;
           _lastBuiltBottomReserveDelta = widget.bottomReserveDelta;
           _lastBuiltShowTranslation = showLyricsTranslation;
+          _lastBuiltOnlyShowChinese = onlyShowChinese;
           _lastBuiltShowWordByWord = showLyricsWordByWord;
           _lastBuiltTimelineOffsetMs = _timelineOffsetMilliseconds;
           _lastBuiltIsBlurEnabled = isLyricsBlurEnabled;
@@ -2393,6 +2413,7 @@ class _LyricsPanelState extends rpod.ConsumerState<LyricsPanel> {
             latinFontFamily: lyricsLatinFont,
             cjkFontFamily: lyricsCjkFont,
             showTranslation: showLyricsTranslation,
+            onlyShowChinese: onlyShowChinese,
             showWordByWord: showLyricsWordByWord,
             isBlurEnabled: isLyricsBlurEnabled,
             textColor: textColor,

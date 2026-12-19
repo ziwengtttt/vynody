@@ -1,5 +1,6 @@
 package app.vynody.player
 
+import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -23,8 +24,8 @@ import kotlin.math.max
 /**
  * Vynody 内置悬浮歌词窗。
  *
- * 使用 TYPE_APPLICATION_OVERLAY，因此位于其他应用上方，但仍在系统状态栏之下。
- * 窗口支持拖动、位置记忆、透明圆角背景、歌词换行动画和显示/隐藏动画。
+ * 普通模式使用 TYPE_APPLICATION_OVERLAY，位于其他应用上方、系统状态栏之下。
+ * 无障碍模式使用 TYPE_ACCESSIBILITY_OVERLAY，可以拖动进入状态栏区域。
  */
 object FloatingLyricsOverlay {
     private const val PREFS_NAME = "vynody_floating_lyrics"
@@ -32,15 +33,27 @@ object FloatingLyricsOverlay {
     private const val KEY_Y = "y"
 
     private var appContext: Context? = null
+    private var windowContext: Context? = null
     private var windowManager: WindowManager? = null
     private var rootView: LinearLayout? = null
     private var contentView: LinearLayout? = null
     private var lyricView: TextView? = null
     private var translationView: TextView? = null
+    private var backgroundDrawable: GradientDrawable? = null
     private var windowParams: WindowManager.LayoutParams? = null
+
+    private var accessibilityService: AccessibilityService? = null
+    private var usingAccessibilityOverlay = false
 
     private var currentLyric = ""
     private var currentTranslation = ""
+    private var currentIsPlaying = true
+    private var currentFontSize = 18f
+    private var currentCompact = false
+    private var currentBackgroundAlpha = 0.70f
+    private var currentLocked = false
+    private var currentMaxTextWidth = 0
+
     private var contentTargetAlpha = 1f
     private var lineAnimationToken = 0
     private var isHiding = false
@@ -70,25 +83,71 @@ object FloatingLyricsOverlay {
         hide()
     }
 
+    fun onAccessibilityServiceConnected(service: FloatingLyricsAccessibilityService) {
+        accessibilityService = service
+        if (!suppressUntilResume && rootView != null && !usingAccessibilityOverlay) {
+            recreateCurrentOverlay()
+        }
+    }
+
+    fun onAccessibilityServiceDisconnected(service: FloatingLyricsAccessibilityService) {
+        if (accessibilityService !== service) return
+        accessibilityService = null
+        if (rootView != null && usingAccessibilityOverlay) {
+            if (suppressUntilResume) {
+                hideImmediate()
+            } else {
+                recreateCurrentOverlay()
+            }
+        }
+    }
+
     fun update(
         context: Context,
         text: String,
         translation: String,
         isPlaying: Boolean,
+        fontSize: Float,
+        compact: Boolean,
+        backgroundAlpha: Float,
+        locked: Boolean,
     ): Boolean {
         if (suppressUntilResume) return false
-        if (!hasPermission(context)) {
+
+        val appCtx = context.applicationContext
+        val service = accessibilityService
+        val useAccessibility = service != null
+        if (!useAccessibility && !hasPermission(context)) {
             hideImmediate()
             return false
         }
 
-        val ctx = context.applicationContext
-        appContext = ctx
+        // If the platform mode changed (normal <-> accessibility), recreate the
+        // window with the new type while preserving the saved position.
+        if (rootView != null && usingAccessibilityOverlay != useAccessibility) {
+            saveCurrentPosition()
+            hideImmediate()
+        }
+
+        currentFontSize = fontSize.coerceIn(10f, 36f)
+        currentCompact = compact
+        currentBackgroundAlpha = backgroundAlpha.coerceIn(0f, 1f)
+        currentLocked = locked
+        currentIsPlaying = isPlaying
+
         val displayText = text.trim().ifEmpty { "♪" }
-        val displayTranslation = translation.trim()
+        val displayTranslation = if (currentCompact) "" else translation.trim()
 
         if (rootView == null) {
-            if (!createOverlay(ctx, displayText, displayTranslation, isPlaying)) {
+            if (!createOverlay(
+                    appCtx,
+                    service ?: appCtx,
+                    useAccessibility,
+                    displayText,
+                    displayTranslation,
+                    isPlaying,
+                )
+            ) {
                 return false
             }
             animateIn()
@@ -101,6 +160,7 @@ object FloatingLyricsOverlay {
                 rootView?.translationY = 0f
                 isHiding = false
             }
+            applyStyle()
             applyContent(displayText, displayTranslation, isPlaying, true)
         }
         return rootView != null
@@ -135,6 +195,44 @@ object FloatingLyricsOverlay {
         }
     }
 
+    private fun saveCurrentPosition() {
+        val params = windowParams ?: return
+        val prefs = appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            ?: return
+        prefs.edit()
+            .putInt(KEY_X, params.x)
+            .putInt(KEY_Y, params.y)
+            .apply()
+    }
+
+    private fun recreateCurrentOverlay() {
+        val appCtx = appContext ?: return
+        val oldView = rootView ?: return
+        val text = currentLyric
+        val translation = currentTranslation
+        val isPlaying = currentIsPlaying
+        val fontSize = currentFontSize
+        val compact = currentCompact
+        val backgroundAlpha = currentBackgroundAlpha
+        val locked = currentLocked
+        val wasHiding = isHiding
+
+        saveCurrentPosition()
+        removeOverlay(oldView)
+        if (!wasHiding) {
+            update(
+                appCtx,
+                text,
+                translation,
+                isPlaying,
+                fontSize,
+                compact,
+                backgroundAlpha,
+                locked,
+            )
+        }
+    }
+
     private fun removeOverlay(view: View) {
         view.animate()?.cancel()
         contentView?.animate()?.cancel()
@@ -146,100 +244,124 @@ object FloatingLyricsOverlay {
         contentView = null
         lyricView = null
         translationView = null
+        backgroundDrawable = null
         windowParams = null
         currentLyric = ""
         currentTranslation = ""
+        currentIsPlaying = true
+        currentCompact = false
+        currentMaxTextWidth = 0
         lineAnimationToken++
         isHiding = false
+        usingAccessibilityOverlay = false
         appContext = null
+        windowContext = null
         windowManager = null
     }
 
     private fun createOverlay(
-        ctx: Context,
+        appCtx: Context,
+        viewCtx: Context,
+        useAccessibility: Boolean,
         text: String,
         translation: String,
         isPlaying: Boolean,
     ): Boolean {
-        val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return false
+        val wm = viewCtx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+            ?: return false
         windowManager = wm
+        appContext = appCtx
+        windowContext = viewCtx
+        usingAccessibilityOverlay = useAccessibility
 
-        val maxTextWidth = max(
-            dp(ctx, 120),
-            ctx.resources.displayMetrics.widthPixels - dp(ctx, 40),
+        currentMaxTextWidth = max(
+            dp(viewCtx, 120),
+            viewCtx.resources.displayMetrics.widthPixels - dp(viewCtx, 40),
         )
 
-        val content = LinearLayout(ctx).apply {
+        val content = LinearLayout(viewCtx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
         }
-        val lyric = TextView(ctx).apply {
+        val lyric = TextView(viewCtx).apply {
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             typeface = Typeface.DEFAULT_BOLD
-            maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             includeFontPadding = false
-            maxWidth = maxTextWidth
+            maxWidth = currentMaxTextWidth
         }
-        val trans = TextView(ctx).apply {
+        val trans = TextView(viewCtx).apply {
             setTextColor(0xD9FFFFFF.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             includeFontPadding = false
-            maxWidth = maxTextWidth
+            maxWidth = currentMaxTextWidth
             visibility = View.GONE
-            setPadding(0, dp(ctx, 2), 0, 0)
+            setPadding(0, dp(viewCtx, 2), 0, 0)
         }
         content.addView(lyric)
         content.addView(trans)
 
-        val root = LinearLayout(ctx).apply {
+        val background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+        }
+        val root = LinearLayout(viewCtx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(ctx, 14), dp(ctx, 8), dp(ctx, 14), dp(ctx, 9))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(ctx, 22).toFloat()
-                setColor(0xB3000000.toInt())
-            }
-            elevation = dp(ctx, 6).toFloat()
+            this.background = background
+            elevation = dp(viewCtx, 6).toFloat()
             alpha = 0f
             scaleX = 0.94f
             scaleY = 0.94f
-            translationY = dp(ctx, 8).toFloat()
+            translationY = dp(viewCtx, 8).toFloat()
         }
         root.addView(content)
 
-        val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val defaultX = dp(ctx, 8)
-        val defaultY = statusBarHeight(ctx) + dp(ctx, 8)
+        val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val defaultX = dp(viewCtx, 8)
+        val defaultY = statusBarHeight(viewCtx) + dp(viewCtx, 8)
+        val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        val flags = if (currentLocked) {
+            baseFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        } else {
+            baseFlags
+        }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            if (useAccessibility) {
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+            } else {
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            },
+            flags,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.LEFT
-            x = prefs.getInt(KEY_X, defaultX)
-            y = prefs.getInt(KEY_Y, defaultY)
+            x = max(0, prefs.getInt(KEY_X, defaultX))
+            val savedY = prefs.getInt(KEY_Y, defaultY)
+            y = if (useAccessibility) {
+                max(0, savedY)
+            } else {
+                // A position saved inside the status bar cannot be reached by a
+                // normal application overlay; keep the fallback visible.
+                max(savedY, statusBarHeight(viewCtx) + dp(viewCtx, 4))
+            }
         }
 
         rootView = root
         contentView = content
         lyricView = lyric
         translationView = trans
+        backgroundDrawable = background
         windowParams = params
-        appContext = ctx
-        currentLyric = ""
-        currentTranslation = ""
         contentTargetAlpha = if (isPlaying) 1f else 0.68f
         lineAnimationToken = 0
         isHiding = false
+        currentLyric = ""
+        currentTranslation = ""
 
+        applyStyle()
         applyContent(text, translation, isPlaying, false)
 
         var touchOffsetX = 0f
@@ -248,6 +370,7 @@ object FloatingLyricsOverlay {
         var startY = 0
         root.setOnTouchListener(object : View.OnTouchListener {
             override fun onTouch(v: View, event: MotionEvent): Boolean {
+                if (currentLocked) return false
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         startX = params.x
@@ -258,7 +381,7 @@ object FloatingLyricsOverlay {
                     }
 
                     MotionEvent.ACTION_MOVE -> {
-                        val metrics = ctx.resources.displayMetrics
+                        val metrics = viewCtx.resources.displayMetrics
                         val maxX = max(0, metrics.widthPixels - v.width)
                         val maxY = max(0, metrics.heightPixels - v.height)
                         params.x = (startX + (event.rawX - touchOffsetX)).toInt()
@@ -292,11 +415,73 @@ object FloatingLyricsOverlay {
             contentView = null
             lyricView = null
             translationView = null
+            backgroundDrawable = null
             windowParams = null
             windowManager = null
             appContext = null
+            windowContext = null
+            usingAccessibilityOverlay = false
             false
         }
+    }
+
+    private fun applyStyle() {
+        val ctx = windowContext ?: return
+        val root = rootView ?: return
+        val content = contentView ?: return
+        val lyric = lyricView ?: return
+        val trans = translationView ?: return
+        val background = backgroundDrawable ?: return
+        val params = windowParams ?: return
+
+        val horizontalPadding = if (currentCompact) 10 else 14
+        val verticalPadding = if (currentCompact) 6 else 8
+        root.setPadding(
+            dp(ctx, horizontalPadding),
+            dp(ctx, verticalPadding),
+            dp(ctx, horizontalPadding),
+            dp(ctx, verticalPadding + 1),
+        )
+        background.cornerRadius = dp(ctx, if (currentCompact) 16 else 22).toFloat()
+        background.setColor(
+            Color.argb(
+                (currentBackgroundAlpha * 255f).toInt().coerceIn(0, 255),
+                0,
+                0,
+                0,
+            ),
+        )
+        lyric.setTextSize(TypedValue.COMPLEX_UNIT_SP, currentFontSize)
+        lyric.maxLines = if (currentCompact) 1 else 2
+        lyric.maxWidth = currentMaxTextWidth
+        trans.setTextSize(
+            TypedValue.COMPLEX_UNIT_SP,
+            max(10f, currentFontSize * 0.72f),
+        )
+        trans.maxLines = if (currentCompact) 1 else 2
+        trans.maxWidth = currentMaxTextWidth
+        if (currentCompact) {
+            trans.visibility = View.GONE
+        }
+
+        val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        val newFlags = if (currentLocked) {
+            baseFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        } else {
+            baseFlags
+        }
+        if (params.flags != newFlags) {
+            params.flags = newFlags
+            try {
+                windowManager?.updateViewLayout(root, params)
+            } catch (_: Throwable) {
+            }
+        }
+        // Content is updated separately; keep reference used to avoid lint
+        // warnings about an unused local during refactors.
+        content.alpha = contentTargetAlpha
     }
 
     private fun animateIn() {
@@ -323,7 +508,8 @@ object FloatingLyricsOverlay {
         val trans = translationView ?: return
 
         contentTargetAlpha = if (isPlaying) 1f else 0.68f
-        val displayTranslation = translation.trim()
+        currentIsPlaying = isPlaying
+        val displayTranslation = if (currentCompact) "" else translation.trim()
 
         if (text == currentLyric && displayTranslation == currentTranslation) {
             content.animate().cancel()
@@ -375,7 +561,7 @@ object FloatingLyricsOverlay {
         translation: String,
     ) {
         lyric.text = text
-        if (translation.isEmpty()) {
+        if (translation.isEmpty() || currentCompact) {
             trans.text = ""
             trans.visibility = View.GONE
         } else {

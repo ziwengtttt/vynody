@@ -1,8 +1,10 @@
 package app.vynody.player
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
@@ -12,8 +14,13 @@ import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import rikka.shizuku.Shizuku
 
 class MainActivity : AudioServiceActivity() {
+    private companion object {
+        const val SHIZUKU_PERMISSION_REQUEST_CODE = 0x5348
+    }
+
     private val MEDIA_OBSERVER_CHANNEL = "app.vynody.player/media_observer"
     private val BATTERY_CHANNEL = "app.vynody.player/battery"
     private val VOLUME_KEY_CHANNEL = "app.vynody.player/volume_key"
@@ -24,6 +31,25 @@ class MainActivity : AudioServiceActivity() {
     private var volumeKeyChannel: MethodChannel? = null
     @Volatile
     private var interceptVolumeKeys: Boolean = false
+
+    private var pendingShizukuPermissionResult: MethodChannel.Result? = null
+
+    private val shizukuPermissionListener =
+        Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+            if (requestCode == SHIZUKU_PERMISSION_REQUEST_CODE) {
+                val pending = pendingShizukuPermissionResult
+                pendingShizukuPermissionResult = null
+                pending?.success(grantResult == PackageManager.PERMISSION_GRANTED)
+            }
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        try {
+            Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
+        } catch (_: Throwable) {
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -140,12 +166,21 @@ class MainActivity : AudioServiceActivity() {
                     val text = call.argument<String>("text") ?: ""
                     val translation = call.argument<String>("translation") ?: ""
                     val isPlaying = call.argument<Boolean>("isPlaying") ?: true
+                    val fontSize = (call.argument<Number>("fontSize") ?: 18).toFloat()
+                    val compact = call.argument<Boolean>("compact") ?: false
+                    val backgroundAlpha =
+                        (call.argument<Number>("backgroundAlpha") ?: 0.70).toFloat()
+                    val locked = call.argument<Boolean>("locked") ?: false
                     result.success(
                         FloatingLyricsOverlay.update(
                             this,
                             text,
                             translation,
                             isPlaying,
+                            fontSize,
+                            compact,
+                            backgroundAlpha,
+                            locked,
                         ),
                     )
                 }
@@ -157,13 +192,40 @@ class MainActivity : AudioServiceActivity() {
                     FloatingLyricsOverlay.onTaskRemoved()
                     result.success(null)
                 }
-                "sendFloatingClockHideBroadcast" -> {
-                    statusBarLyricsBridge.sendFloatingClockHideBroadcast()
-                    result.success(null)
+                "isShizukuAvailable" -> {
+                    result.success(ShizukuAccess.isBinderAvailable())
                 }
-                "sendFloatingClockShowBroadcast" -> {
-                    statusBarLyricsBridge.sendFloatingClockShowBroadcast()
-                    result.success(null)
+                "isShizukuAuthorized" -> {
+                    result.success(ShizukuAccess.isAuthorized())
+                }
+                "requestShizukuPermission" -> {
+                    if (!ShizukuAccess.isBinderAvailable() || Shizuku.isPreV11()) {
+                        result.success(false)
+                    } else if (ShizukuAccess.isAuthorized()) {
+                        result.success(true)
+                    } else if (pendingShizukuPermissionResult != null) {
+                        result.success(false)
+                    } else {
+                        pendingShizukuPermissionResult = result
+                        try {
+                            Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST_CODE)
+                        } catch (_: Throwable) {
+                            pendingShizukuPermissionResult = null
+                            result.success(false)
+                        }
+                    }
+                }
+                "setFloatingAccessibility" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    ShizukuAccess.setAccessibilityEnabled(this, enabled) { ok ->
+                        result.success(ok)
+                    }
+                }
+                "setStatusBarClockHidden" -> {
+                    val hidden = call.argument<Boolean>("hidden") ?: false
+                    ShizukuAccess.setClockHidden(hidden) { ok ->
+                        result.success(ok)
+                    }
                 }
                 else -> result.notImplemented()
             }
@@ -224,6 +286,17 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onDestroy() {
         unregisterMediaObserver()
+        try {
+            Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
+        } catch (_: Throwable) {
+        }
+        pendingShizukuPermissionResult?.let {
+            pendingShizukuPermissionResult = null
+            try {
+                it.success(false)
+            } catch (_: Throwable) {
+            }
+        }
         super.onDestroy()
     }
 }

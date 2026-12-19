@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:scoped_file_access/scoped_file_access.dart';
+import 'package:vynody/player/lyrics/bilingual_lyrics_display.dart';
 import 'package:vynody/utils/time_format_utils.dart';
 
 import '../dialogs/add_to_playlist_dialog.dart';
@@ -208,8 +209,12 @@ Future<void> importLyricsForSongWithContainer(
     await lyricsCacheRepo.saveLyricsCache(cacheRecord);
 
     if (parsedResult.hasTranslation) {
+      final detectedLanguage = BilingualLyricsDisplay.detectLanguageCode(
+        parsedResult.translatedLines!,
+      );
       final preferredLang = LanguageCodeUtils.currentAppLanguageCode();
-      final langCode = preferredLang.isNotEmpty ? preferredLang : 'zh';
+      final langCode = detectedLanguage ??
+          (preferredLang.isNotEmpty ? preferredLang : 'zh');
       await lyricsCacheRepo.saveLyricsTranslationCache(
         LyricsTranslationCacheRecord(
           cacheKey: cacheKey,

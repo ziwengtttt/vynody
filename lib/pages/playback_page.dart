@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 import '../l10n/app_localizations.dart';
 import '../utils/layout_constants.dart';
+import 'package:vynody/player/lyrics/floating_lyrics_bridge.dart';
 import 'package:vynody/player/audio/android_usb_exclusive_controller.dart';
 import 'package:vynody/player/audio/audio_riverpod.dart';
 import 'package:vynody/player/audio/audio_service.dart';
@@ -499,6 +500,26 @@ class _PlaybackPageState extends ConsumerState<PlaybackPage> {
       if (!allowed) return;
     }
     audio.setVisualizerEnabled(nextVisible);
+  }
+
+  Future<void> _toggleSystemLyrics() async {
+    if (!FloatingLyricsBridge.isSupported) return;
+    final settings = ref.read(settingsServiceProvider);
+    final isFlyme = await FloatingLyricsBridge.isFlymeDevice();
+    if (isFlyme) {
+      settings.enableStatusBarLyrics = !settings.enableStatusBarLyrics;
+      return;
+    }
+
+    final nextEnabled = !settings.enableFloatingLyrics;
+    settings.enableFloatingLyrics = nextEnabled;
+    if (!nextEnabled) return;
+
+    final overlayGranted =
+        await FloatingLyricsBridge.hasOverlayPermission();
+    if (!overlayGranted) {
+      await FloatingLyricsBridge.requestOverlayPermission();
+    }
   }
 
   void _cyclePlaylistMode(AudioService audio) {
@@ -1246,6 +1267,7 @@ class _PlaybackPageState extends ConsumerState<PlaybackPage> {
                         ),
                   onSleepTimerTap: () => _showSleepTimerSheet(context),
                   onEqualizerTap: () => _showEqualizerPanel(context),
+                  onToggleSystemLyrics: () => _toggleSystemLyrics(),
                   onCoverTap: _toggleLyricsMode,
                   onPrevious: audio.previous,
                   onPlayPause: audio.togglePlay,

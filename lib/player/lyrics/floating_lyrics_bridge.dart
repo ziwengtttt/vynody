@@ -13,8 +13,12 @@ class FloatingLyricsBridge {
   );
 
   static Future<bool>? _flymeDetection;
+  static bool? _flymeDeviceCache;
 
   static bool get isSupported => !kIsWeb && Platform.isAndroid;
+
+  /// Last known result; can be null before the first native probe completes.
+  static bool? get cachedFlymeDevice => _flymeDeviceCache;
 
   /// Cached because the settings page and the lyric manager both need it.
   static Future<bool> isFlymeDevice() {
@@ -23,7 +27,9 @@ class FloatingLyricsBridge {
 
   static Future<bool> _loadFlymeDevice() async {
     try {
-      return await _channel.invokeMethod<bool>('isFlymeDevice') ?? false;
+      final result = await _channel.invokeMethod<bool>('isFlymeDevice') ?? false;
+      _flymeDeviceCache = result;
+      return result;
     } on MissingPluginException {
       return false;
     } on PlatformException {
@@ -48,6 +54,74 @@ class FloatingLyricsBridge {
   static Future<bool> requestOverlayPermission() async {
     try {
       return await _channel.invokeMethod<bool>('requestOverlayPermission') ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+
+  static Future<bool> isShizukuAvailable() async {
+    try {
+      return await _channel.invokeMethod<bool>('isShizukuAvailable') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> isShizukuAuthorized() async {
+    try {
+      return await _channel.invokeMethod<bool>('isShizukuAuthorized') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> requestShizukuPermission() async {
+    try {
+      return await _channel.invokeMethod<bool>('requestShizukuPermission') ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> setFloatingAccessibility(bool enabled) async {
+    try {
+      return await _channel.invokeMethod<bool>('setFloatingAccessibility', {
+            'enabled': enabled,
+          }) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> setStatusBarClockHidden(bool hidden) async {
+    try {
+      return await _channel.invokeMethod<bool>('setStatusBarClockHidden', {
+            'hidden': hidden,
+          }) ??
           false;
     } on MissingPluginException {
       return false;

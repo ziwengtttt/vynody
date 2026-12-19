@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vynody/models/music_file.dart';
 import 'package:vynody/player/audio/audio_riverpod.dart';
 import 'package:vynody/player/audio/app_playback_mode.dart';
+import 'package:vynody/player/lyrics/floating_lyrics_bridge.dart';
 import 'package:vynody/player/lyrics/lyrics_riverpod.dart';
+import 'package:vynody/player/lyrics/system_lyrics_button.dart';
 import 'package:vynody/player/pro/app_channel.dart';
 import 'package:vynody/utils/app_icons.dart';
 import 'package:vynody/utils/playback_utils.dart';
@@ -34,6 +36,7 @@ class PlaybackTrackInfo extends ConsumerWidget {
   final VoidCallback? onTagCompletionTap;
   final VoidCallback? onSleepTimerTap;
   final VoidCallback? onEqualizerTap;
+  final VoidCallback? onToggleSystemLyrics;
   final VoidCallback? onVolumeTap;
   final ValueChanged<double>? onVolumeScroll;
   final ValueChanged<double>? onVolumeDrag;
@@ -52,6 +55,7 @@ class PlaybackTrackInfo extends ConsumerWidget {
     this.onTagCompletionTap,
     this.onSleepTimerTap,
     this.onEqualizerTap,
+    this.onToggleSystemLyrics,
     this.onVolumeTap,
     this.onVolumeScroll,
     this.onVolumeDrag,
@@ -100,6 +104,19 @@ class PlaybackTrackInfo extends ConsumerWidget {
     final headerKey = ref.watch(
       settingsServiceProvider.select((s) => s.lyricsHeaderRightButton),
     );
+    final isFlyme = ref.watch(isFlymeDeviceProvider).asData?.value ??
+        FloatingLyricsBridge.cachedFlymeDevice;
+    final statusBarLyricsEnabled = ref.watch(
+      settingsServiceProvider.select((s) => s.enableStatusBarLyrics),
+    );
+    final floatingLyricsEnabled = ref.watch(
+      settingsServiceProvider.select((s) => s.enableFloatingLyrics),
+    );
+    final systemLyricsEnabled = isFlyme == true
+        ? statusBarLyricsEnabled
+        : isFlyme == false
+            ? floatingLyricsEnabled
+            : (statusBarLyricsEnabled || floatingLyricsEnabled);
 
     final IconData iconData;
     final String tooltipMsg;
@@ -157,6 +174,14 @@ class PlaybackTrackInfo extends ConsumerWidget {
         tooltipMsg = l10n.tagCompletion;
         onTapAction = onTagCompletionTap;
         iconColor = Colors.white70;
+        break;
+      case 'system_lyrics':
+        iconData = AppIcons.pick(AppIcons.lyrics, Icons.subtitles_rounded);
+        tooltipMsg = systemLyricsButtonLabel(l10n, isFlyme: isFlyme);
+        onTapAction = onToggleSystemLyrics;
+        iconColor = systemLyricsEnabled
+            ? Theme.of(context).colorScheme.primary
+            : Colors.white70;
         break;
       case 'sleep_timer':
         iconData = sleepTimerRemaining != null

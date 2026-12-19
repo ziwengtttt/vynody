@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="floating_lyrics_accessibility_label">Vynody 悬浮歌词</string>
+    <string name="floating_lyrics_accessibility_description">用于把悬浮歌词窗口显示在状态栏上方。仅在开启悬浮歌词时自动启用，不读取窗口内容。</string>
+</resources>

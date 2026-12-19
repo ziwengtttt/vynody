@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:vynody/player/lyrics/desktop_lyrics_manager.dart';
 import 'package:vynody/player/lyrics/external_lyrics_manager.dart';
+import 'package:vynody/player/lyrics/floating_lyrics_bridge.dart';
 import 'package:vynody/models/music_file.dart';
 import 'package:vynody/player/lyrics/lyrics_controller_dependencies.dart';
 import 'package:vynody/player/lyrics/lyrics_cache_repository.dart';
@@ -138,3 +139,6 @@ final externalLyricsManagerProvider = Provider<ExternalLyricsManager>((ref) {
   return manager;
 });
 
+final isFlymeDeviceProvider = FutureProvider<bool>(
+  (ref) => FloatingLyricsBridge.isFlymeDevice(),
+);

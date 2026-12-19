@@ -912,6 +912,98 @@ class LyricsSection extends ConsumerWidget {
     );
   }
 
+  List<Widget> _buildFloatingLyricsStyleTiles(
+    BuildContext context,
+    SettingsService settings,
+  ) {
+    final isZh = Localizations.localeOf(context).languageCode.startsWith('zh');
+    final fontSize = settings.floatingLyricsFontSize.clamp(12.0, 28.0);
+    final opacity = settings.floatingLyricsBackgroundOpacity.clamp(0.0, 1.0);
+    return [
+      ListTile(
+        leading: const Icon(Icons.accessibility_new_rounded),
+        title: Text(isZh ? 'Shizuku 自动无障碍' : 'Shizuku accessibility'),
+        subtitle: Text(
+          isZh
+              ? '开启悬浮歌词时通过 Shizuku 自动启用无障碍，使歌词窗可以进入状态栏；关闭时自动停用。'
+              : 'Uses Shizuku to enable accessibility while floating lyrics are on, allowing the window to enter the status bar.',
+        ),
+        trailing: FilledButton.tonal(
+          onPressed: () async {
+            final granted =
+                await FloatingLyricsBridge.requestShizukuPermission();
+            if (granted) {
+              await FloatingLyricsBridge.setFloatingAccessibility(true);
+            }
+          },
+          child: Text(isZh ? '授权' : 'Grant'),
+        ),
+      ),
+      SwitchListTile(
+        title: Text(isZh ? '紧凑模式' : 'Compact mode'),
+        subtitle: Text(
+          isZh
+              ? '缩小内边距，只显示一行主歌词，隐藏翻译。'
+              : 'Reduce padding, show one lyric line, and hide translation.',
+        ),
+        value: settings.floatingLyricsCompact,
+        onChanged: (value) {
+          settings.floatingLyricsCompact = value;
+        },
+      ),
+      SwitchListTile(
+        title: Text(isZh ? '显示翻译' : 'Show translation'),
+        subtitle: Text(
+          isZh
+              ? '有译文时在主歌词下方显示第二行；紧凑模式下自动隐藏。'
+              : 'Show a second translation line below the lyric; hidden in compact mode.',
+        ),
+        value: settings.floatingLyricsShowTranslation,
+        onChanged: (value) {
+          settings.floatingLyricsShowTranslation = value;
+        },
+      ),
+      SwitchListTile(
+        title: Text(isZh ? '锁定位置' : 'Lock position'),
+        subtitle: Text(
+          isZh ? '锁定后不能拖动悬浮歌词窗。' : 'Disable dragging the floating window.',
+        ),
+        value: settings.floatingLyricsLocked,
+        onChanged: (value) {
+          settings.floatingLyricsLocked = value;
+        },
+      ),
+      ListTile(
+        title: Text(isZh ? '悬浮歌词字号' : 'Floating lyric font size'),
+        subtitle: Slider(
+          value: fontSize,
+          min: 12,
+          max: 28,
+          divisions: 16,
+          label: '${fontSize.round()}sp',
+          onChanged: (value) {
+            settings.floatingLyricsFontSize = value;
+          },
+        ),
+        trailing: Text('${fontSize.round()}sp'),
+      ),
+      ListTile(
+        title: Text(isZh ? '悬浮歌词背景' : 'Floating lyric background'),
+        subtitle: Slider(
+          value: opacity,
+          min: 0,
+          max: 1,
+          divisions: 10,
+          label: '${(opacity * 100).round()}%',
+          onChanged: (value) {
+            settings.floatingLyricsBackgroundOpacity = value;
+          },
+        ),
+        trailing: Text('${(opacity * 100).round()}%'),
+      ),
+    ];
+  }
+
   Widget _buildAndroidLyricsOutputGroup(
     BuildContext context,
     SettingsService settings,
@@ -981,6 +1073,7 @@ class LyricsSection extends ConsumerWidget {
                 ),
               ),
             );
+            children.addAll(_buildFloatingLyricsStyleTiles(context, settings));
           }
         }
 
@@ -1018,6 +1111,7 @@ class LyricsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
+    final isZh = Localizations.localeOf(context).languageCode.startsWith('zh');
     final hasAnyProvider = settings.hasAnyLyricsModelProvider;
 
     return ListView(
@@ -1038,6 +1132,20 @@ class LyricsSection extends ConsumerWidget {
           children: [
             if (AppFeatures.enableAi)
               _buildLyricsTranslationLanguageSection(context, settings),
+            SwitchListTile(
+              title: Text(
+                isZh ? '双语歌词仅显示中文' : 'Show Chinese only for bilingual lyrics',
+              ),
+              subtitle: Text(
+                isZh
+                    ? '中英双语歌词位于同一时间轴时，按文字脚本识别中文并只显示中文；不再依赖中文在前还是英文在前。'
+                    : 'For Chinese/English bilingual lyrics, detect Chinese by script and show only the Chinese line regardless of line order.',
+              ),
+              value: settings.onlyShowChineseLyrics,
+              onChanged: (value) {
+                settings.onlyShowChineseLyrics = value;
+              },
+            ),
             _buildLyricsSaveMethodSection(context, settings),
             _buildLyricsFontSection(context, settings),
             _buildLyricsTimelineMaxHistorySection(context, settings),

@@ -10,6 +10,7 @@ import 'package:vynody/models/music_lyric_translation.dart';
 import 'package:vynody/utils/language_code_utils.dart';
 import 'package:vynody/utils/lrc_utils.dart';
 import 'package:vynody/utils/lyrics_id_utils.dart';
+import 'package:vynody/player/lyrics/bilingual_lyrics_display.dart';
 import 'package:vynody/player/lyrics/lyrics_cache_models.dart';
 import 'package:vynody/player/lyrics/lyrics_controller_context.dart';
 import 'package:vynody/player/lyrics/lyrics_generation_phase.dart';
@@ -398,8 +399,12 @@ class LyricsControllerSupport {
       translationsMap.addAll(song.lyrics!.translations);
     }
     if (parsedResult.hasTranslation) {
+      final detectedLanguage = BilingualLyricsDisplay.detectLanguageCode(
+        parsedResult.translatedLines!,
+      );
       final preferredLang = LanguageCodeUtils.currentAppLanguageCode();
-      final langCode = preferredLang.isNotEmpty ? preferredLang : 'zh';
+      final langCode = detectedLanguage ??
+          (preferredLang.isNotEmpty ? preferredLang : 'zh');
       translationsMap[langCode] = MusicLyricTranslation(
         languageCode: langCode,
         translatedLines: parsedResult.translatedLines!,
@@ -463,8 +468,12 @@ class LyricsControllerSupport {
         '[LyricsController] fillLyricsForCurrentSong: successfully saved lyricsCache for "$cacheKey", source=${source.dbValue}, length=${filledLyrics.plainText.length}',
       );
       if (parsedResult.hasTranslation && cacheKey.isNotEmpty) {
+        final detectedLanguage = BilingualLyricsDisplay.detectLanguageCode(
+          parsedResult.translatedLines!,
+        );
         final preferredLang = LanguageCodeUtils.currentAppLanguageCode();
-        final langCode = preferredLang.isNotEmpty ? preferredLang : 'zh';
+        final langCode = detectedLanguage ??
+            (preferredLang.isNotEmpty ? preferredLang : 'zh');
         await _context.lyricsCacheRepository.saveLyricsTranslationCache(
           LyricsTranslationCacheRecord(
             cacheKey: cacheKey,

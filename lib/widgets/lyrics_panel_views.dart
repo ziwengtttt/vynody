@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vynody/models/lyric_line.dart';
 import 'package:vynody/models/music_lyric.dart';
 import 'package:vynody/player/audio/audio_riverpod.dart';
+import 'package:vynody/player/lyrics/bilingual_lyrics_display.dart';
 import '../l10n/app_localizations.dart';
 import 'lyrics_interlude_indicator.dart';
 import 'playback_ui_tuning.dart';
@@ -160,6 +161,7 @@ class LyricsPanelTimedLyricsView extends StatefulWidget {
     this.latinFontFamily = '',
     this.cjkFontFamily = '',
     this.showTranslation = true,
+    this.onlyShowChinese = false,
     this.showWordByWord = true,
     this.isBlurEnabled = true,
   });
@@ -219,6 +221,7 @@ class LyricsPanelTimedLyricsView extends StatefulWidget {
   final String latinFontFamily;
   final String cjkFontFamily;
   final bool showTranslation;
+  final bool onlyShowChinese;
   final bool showWordByWord;
 
   @override
@@ -425,7 +428,7 @@ class _LyricsPanelTimedLyricsViewState
 
                               final line = entry.line!;
                               final originalIndex = entry.originalIndex!;
-                              final translated =
+                              final rawTranslation =
                                   widget.lyrics
                                       ?.translatedLineAt(
                                         originalIndex,
@@ -433,6 +436,14 @@ class _LyricsPanelTimedLyricsViewState
                                       )
                                       .trim() ??
                                   '';
+                              final resolved = BilingualLyricsDisplay.resolve(
+                                original: line.text,
+                                translation: rawTranslation,
+                                lyrics: widget.lyrics,
+                                originalIndex: originalIndex,
+                                chineseOnly: widget.onlyShowChinese,
+                              );
+                              final translated = resolved.translation.trim();
                               final isHovered = _hoveredIndex == index;
                               final timedLyricFontSize =
                                   16 * widget.lyricsFontScale;
@@ -547,9 +558,10 @@ class _LyricsPanelTimedLyricsViewState
                                                 ? TextAlign.left
                                                 : TextAlign.center,
                                             child:
-                                                (line.words != null &&
-                                                    line.words!.isNotEmpty &&
-                                                    widget.showWordByWord)
+                                                (resolved.text == line.text &&
+                                                        line.words != null &&
+                                                        line.words!.isNotEmpty &&
+                                                        widget.showWordByWord)
                                                 ? WordWordLyricsWidget(
                                                     words: line.words!,
                                                     lineStyle: lineStyle,
@@ -569,7 +581,7 @@ class _LyricsPanelTimedLyricsViewState
                                                     layoutMaxWidth:
                                                         layoutMaxWidth,
                                                   )
-                                                : Text(line.text),
+                                                : Text(resolved.text),
                                           ),
                                         ),
                                       ],

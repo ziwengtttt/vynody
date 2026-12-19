@@ -9,6 +9,7 @@ import 'package:vynody/models/music_file.dart';
 import 'package:vynody/models/music_lyric_translation.dart';
 import 'package:vynody/utils/language_code_utils.dart';
 import 'package:vynody/utils/lrc_utils.dart';
+import 'package:vynody/player/lyrics/bilingual_lyrics_display.dart';
 import 'package:vynody/player/lyrics/lyrics_cache_models.dart';
 import 'package:vynody/player/lyrics/lyrics_controller_context.dart';
 import 'package:vynody/player/lyrics/lyrics_controller_utils.dart';
@@ -286,9 +287,12 @@ class LyricsFetchCoordinator {
         translationsMap.addAll(previousLyrics!.translations);
       }
       if (parsedResult.hasTranslation) {
-        final langCode = LanguageCodeUtils.currentAppLanguageCode().isNotEmpty
-            ? LanguageCodeUtils.currentAppLanguageCode()
-            : 'zh';
+        final detectedLanguage = BilingualLyricsDisplay.detectLanguageCode(
+          parsedResult.translatedLines!,
+        );
+        final appLanguage = LanguageCodeUtils.currentAppLanguageCode();
+        final langCode = detectedLanguage ??
+            (appLanguage.isNotEmpty ? appLanguage : 'zh');
         final existingTranslation = translationsMap[langCode];
         if (existingTranslation == null || !existingTranslation.hasContent) {
           translationsMap[langCode] = MusicLyricTranslation(

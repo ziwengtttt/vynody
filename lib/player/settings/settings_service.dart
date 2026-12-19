@@ -937,6 +937,14 @@ class SettingsService extends ChangeNotifier {
   static const String _keyDesktopLyricsWindowY = 'desktop_lyrics_window_y';
   static const String _keyEnableStatusBarLyrics = 'enable_status_bar_lyrics';
   static const String _keyEnableFloatingLyrics = 'enable_floating_lyrics';
+  static const String _keyFloatingLyricsFontSize = 'floating_lyrics_font_size';
+  static const String _keyFloatingLyricsCompact = 'floating_lyrics_compact';
+  static const String _keyFloatingLyricsShowTranslation =
+      'floating_lyrics_show_translation';
+  static const String _keyFloatingLyricsBackgroundOpacity =
+      'floating_lyrics_background_opacity';
+  static const String _keyFloatingLyricsLocked = 'floating_lyrics_locked';
+  static const String _keyOnlyShowChineseLyrics = 'only_show_chinese_lyrics';
   static const String _keyEnableMacroDroidLyrics =
       'enable_macro_droid_lyrics';
   static const String _keyHasShownOnboarding = 'has_shown_onboarding';
@@ -2918,6 +2926,48 @@ class SettingsService extends ChangeNotifier {
 
   late final _enableFloatingLyricsProperty = SettingProperty<bool>(
     key: _keyEnableFloatingLyrics,
+    defaultValue: false,
+    prefs: _prefs,
+    onChanged: notifyListeners,
+  );
+
+  late final _floatingLyricsFontSizeProperty = SettingProperty<double>(
+    key: _keyFloatingLyricsFontSize,
+    defaultValue: 18.0,
+    prefs: _prefs,
+    onChanged: notifyListeners,
+  );
+
+  late final _floatingLyricsCompactProperty = SettingProperty<bool>(
+    key: _keyFloatingLyricsCompact,
+    defaultValue: false,
+    prefs: _prefs,
+    onChanged: notifyListeners,
+  );
+
+  late final _floatingLyricsShowTranslationProperty = SettingProperty<bool>(
+    key: _keyFloatingLyricsShowTranslation,
+    defaultValue: true,
+    prefs: _prefs,
+    onChanged: notifyListeners,
+  );
+
+  late final _floatingLyricsBackgroundOpacityProperty = SettingProperty<double>(
+    key: _keyFloatingLyricsBackgroundOpacity,
+    defaultValue: 0.70,
+    prefs: _prefs,
+    onChanged: notifyListeners,
+  );
+
+  late final _floatingLyricsLockedProperty = SettingProperty<bool>(
+    key: _keyFloatingLyricsLocked,
+    defaultValue: false,
+    prefs: _prefs,
+    onChanged: notifyListeners,
+  );
+
+  late final _onlyShowChineseLyricsProperty = SettingProperty<bool>(
+    key: _keyOnlyShowChineseLyrics,
     defaultValue: false,
     prefs: _prefs,
     onChanged: notifyListeners,
@@ -4908,6 +4958,38 @@ class SettingsService extends ChangeNotifier {
   bool get enableFloatingLyrics => _enableFloatingLyricsProperty.value;
   set enableFloatingLyrics(bool value) {
     _enableFloatingLyricsProperty.value = value;
+  }
+
+  double get floatingLyricsFontSize => _floatingLyricsFontSizeProperty.value;
+  set floatingLyricsFontSize(double value) {
+    _floatingLyricsFontSizeProperty.value = value.clamp(12.0, 28.0);
+  }
+
+  bool get floatingLyricsCompact => _floatingLyricsCompactProperty.value;
+  set floatingLyricsCompact(bool value) {
+    _floatingLyricsCompactProperty.value = value;
+  }
+
+  bool get floatingLyricsShowTranslation =>
+      _floatingLyricsShowTranslationProperty.value;
+  set floatingLyricsShowTranslation(bool value) {
+    _floatingLyricsShowTranslationProperty.value = value;
+  }
+
+  double get floatingLyricsBackgroundOpacity =>
+      _floatingLyricsBackgroundOpacityProperty.value;
+  set floatingLyricsBackgroundOpacity(double value) {
+    _floatingLyricsBackgroundOpacityProperty.value = value.clamp(0.0, 1.0);
+  }
+
+  bool get floatingLyricsLocked => _floatingLyricsLockedProperty.value;
+  set floatingLyricsLocked(bool value) {
+    _floatingLyricsLockedProperty.value = value;
+  }
+
+  bool get onlyShowChineseLyrics => _onlyShowChineseLyricsProperty.value;
+  set onlyShowChineseLyrics(bool value) {
+    _onlyShowChineseLyricsProperty.value = value;
   }
 
   bool get enableMacroDroidLyrics => _enableMacroDroidLyricsProperty.value;

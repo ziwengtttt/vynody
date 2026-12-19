@@ -8,7 +8,9 @@ import 'package:vynody/models/music_file.dart';
 import 'package:vynody/player/audio/android_usb_exclusive_controller.dart';
 import 'package:vynody/player/audio/audio_riverpod.dart';
 import 'package:vynody/player/lyrics/lyrics_riverpod.dart';
+import 'package:vynody/player/lyrics/floating_lyrics_bridge.dart';
 import 'package:vynody/player/lyrics/lyrics_song_task_state.dart';
+import 'package:vynody/player/lyrics/system_lyrics_button.dart';
 import 'package:vynody/player/pro/app_channel.dart';
 import 'package:vynody/player/pro/pro_license_service.dart';
 import 'package:vynody/utils/app_icons.dart';
@@ -43,6 +45,7 @@ class PlaybackControls extends ConsumerWidget {
   final VoidCallback? onTagCompletionLongPress;
   final VoidCallback? onSleepTimerTap;
   final VoidCallback? onEqualizerTap;
+  final VoidCallback? onToggleSystemLyrics;
   final VoidCallback? onPrevious;
   final VoidCallback? onPlayPause;
   final VoidCallback? onNext;
@@ -76,6 +79,7 @@ class PlaybackControls extends ConsumerWidget {
     this.onTagCompletionLongPress,
     this.onSleepTimerTap,
     this.onEqualizerTap,
+    this.onToggleSystemLyrics,
     this.onPrevious,
     this.onPlayPause,
     this.onNext,
@@ -166,6 +170,24 @@ class PlaybackControls extends ConsumerWidget {
     final mainControlsRightKey = ref.watch(
       settingsServiceProvider.select((s) => s.mainControlsRightButton),
     );
+    final isFlyme = ref.watch(isFlymeDeviceProvider).asData?.value ??
+        FloatingLyricsBridge.cachedFlymeDevice;
+    final statusBarLyricsEnabled = ref.watch(
+      settingsServiceProvider.select((s) => s.enableStatusBarLyrics),
+    );
+    final floatingLyricsEnabled = ref.watch(
+      settingsServiceProvider.select((s) => s.enableFloatingLyrics),
+    );
+    final systemLyricsEnabled = isFlyme == true
+        ? statusBarLyricsEnabled
+        : isFlyme == false
+            ? floatingLyricsEnabled
+            : (statusBarLyricsEnabled || floatingLyricsEnabled);
+    final systemLyricsIcon = AppIcons.pick(
+      AppIcons.lyrics,
+      Icons.subtitles_rounded,
+    );
+    final systemLyricsTooltip = systemLyricsButtonLabel(l10n, isFlyme: isFlyme);
 
     Widget buildTopRowButtonByKey(String key) {
       switch (key) {
@@ -430,6 +452,29 @@ class PlaybackControls extends ConsumerWidget {
                   onPressed: onVolumeTap,
                 ),
               ),
+            ),
+          );
+        case 'system_lyrics':
+          return AppTooltip(
+            message: systemLyricsTooltip,
+            child: IconButton(
+              padding: EdgeInsets.zero,
+              constraints: BoxConstraints.tightFor(
+                width: singleButtonWidth,
+                height: singleButtonWidth,
+              ),
+              style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              icon: Icon(
+                systemLyricsIcon,
+                size: PlaybackHeroCardUiTuning.topButtonsIconSize *
+                    controlsScale,
+                color: systemLyricsEnabled
+                    ? Theme.of(context).colorScheme.primary
+                    : Colors.white70,
+              ),
+              onPressed: onToggleSystemLyrics,
             ),
           );
         default:
@@ -703,6 +748,19 @@ class PlaybackControls extends ConsumerWidget {
 
     Widget buildSecondaryControlByKey(String key) {
       switch (key) {
+        case 'system_lyrics':
+          return buildSecondaryControl(
+            circleSize: (useOverlayStyle ? 42 : 40),
+            iconBuilder: (color, isWhiteBg) => Icon(
+              systemLyricsIcon,
+              size: (isWhiteBg ? 22 : 24) * controlsScale,
+              color: systemLyricsEnabled
+                  ? (isWhiteBg ? color : Theme.of(context).colorScheme.primary)
+                  : color,
+            ),
+            onPressed: onToggleSystemLyrics,
+            tooltip: systemLyricsTooltip,
+          );
         case 'visualizer':
           return buildSecondaryControl(
             circleSize: (useOverlayStyle ? 42 : 40),
