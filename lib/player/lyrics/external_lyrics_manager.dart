@@ -18,9 +18,9 @@ import 'package:vynody/player/settings/settings_service.dart';
 /// - Other Android systems: Vynody's built-in floating lyric window.
 /// - MacroDroid: optional lyric broadcasts.
 ///
-/// On non-Flyme systems the floating window is switched between normal
-/// application overlay and accessibility overlay by Shizuku. Clock commands are
-/// executed directly through Shizuku, without MacroDroid broadcasts.
+/// On non-Flyme systems the floating window uses the user-enabled
+/// AccessibilityService. Status bar clock hide/show is delegated to the
+/// MacroDroid clock macro via broadcasts.
 class ExternalLyricsManager with WidgetsBindingObserver {
   ExternalLyricsManager(this.ref) {
     if (!Platform.isAndroid) return;
@@ -46,9 +46,6 @@ class ExternalLyricsManager with WidgetsBindingObserver {
   bool _floatingClockHidden = false;
   bool _macroActive = false;
   bool _appTaskRemoved = false;
-  bool _floatingAccessibilityEnabled = false;
-  bool _accessibilityPreparing = false;
-  bool _shizukuPermissionPrompted = false;
 
   int _lastActiveLineIndex = -1;
   String? _lastSongPath;
@@ -138,10 +135,6 @@ class ExternalLyricsManager with WidgetsBindingObserver {
       return;
     }
 
-    if (floatingEnabled != _lastFloatingEnabled) {
-      _shizukuPermissionPrompted = false;
-    }
-
     _lastStatusBarEnabled = statusEnabled;
     _lastFloatingEnabled = floatingEnabled;
     _lastMacroEnabled = macroEnabled;
@@ -164,13 +157,11 @@ class ExternalLyricsManager with WidgetsBindingObserver {
   void _onTaskRemoved() {
     if (_disposed) return;
     _appTaskRemoved = true;
-    _shizukuPermissionPrompted = false;
     unawaited(_handleTaskRemoved());
   }
 
   Future<void> _handleTaskRemoved() async {
     await _restoreFloatingClockIfNeeded();
-    await _releaseFloatingAccessibilityIfNeeded(force: true);
   }
 
   @override
@@ -179,7 +170,6 @@ class ExternalLyricsManager with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       if (_appTaskRemoved) {
         _appTaskRemoved = false;
-        _shizukuPermissionPrompted = false;
       }
       _sync(force: true);
     }
@@ -190,44 +180,6 @@ class ExternalLyricsManager with WidgetsBindingObserver {
     unawaited(_syncAsync(force: force));
   }
 
-  Future<void> _prepareFloatingAccessibility() async {
-    if (_accessibilityPreparing || _floatingAccessibilityEnabled) return;
-    _accessibilityPreparing = true;
-    try {
-      final settings = ref.read(settingsServiceProvider);
-      if (!settings.enableFloatingLyrics || _isFlyme != false) return;
-      if (_appTaskRemoved) return;
-      if (!await FloatingLyricsBridge.hasOverlayPermission()) return;
-      if (!await FloatingLyricsBridge.isShizukuAvailable()) return;
-
-      var authorized = await FloatingLyricsBridge.isShizukuAuthorized();
-      if (!authorized) {
-        if (_shizukuPermissionPrompted) return;
-        _shizukuPermissionPrompted = true;
-        authorized = await FloatingLyricsBridge.requestShizukuPermission();
-        if (!authorized) return;
-      }
-      final enabled =
-          await FloatingLyricsBridge.setFloatingAccessibility(true);
-      if (enabled && !_disposed) {
-        _floatingAccessibilityEnabled = true;
-        if (_floatingActive) {
-          await _hideFloatingClockIfNeeded();
-        }
-      }
-    } finally {
-      _accessibilityPreparing = false;
-    }
-  }
-
-  Future<void> _releaseFloatingAccessibilityIfNeeded({
-    bool force = false,
-  }) async {
-    if (!force && !_floatingAccessibilityEnabled) return;
-    _floatingAccessibilityEnabled = false;
-    await FloatingLyricsBridge.setFloatingAccessibility(false);
-  }
-
   Future<void> _syncAsync({required bool force}) async {
     if (_disposed || _appTaskRemoved) return;
     final settings = ref.read(settingsServiceProvider);
@@ -235,10 +187,6 @@ class ExternalLyricsManager with WidgetsBindingObserver {
     final statusEnabled = settings.enableStatusBarLyrics && isFlyme;
     final floatingEnabled = settings.enableFloatingLyrics && !isFlyme;
     final macroEnabled = settings.enableMacroDroidLyrics;
-
-    if (floatingEnabled) {
-      unawaited(_prepareFloatingAccessibility());
-    }
 
     if (!statusEnabled) {
       await _clearStatusBarIfNeeded();
@@ -249,7 +197,6 @@ class ExternalLyricsManager with WidgetsBindingObserver {
     if (!floatingEnabled) {
       await _clearFloatingIfNeeded();
       await _restoreFloatingClockIfNeeded();
-      await _releaseFloatingAccessibilityIfNeeded();
     }
     if (!statusEnabled && !macroEnabled && !floatingEnabled) {
       _lastActiveLineIndex = -1;
@@ -398,27 +345,25 @@ class ExternalLyricsManager with WidgetsBindingObserver {
       'backgroundAlpha': settings.floatingLyricsBackgroundOpacity,
       'locked': settings.floatingLyricsLocked,
     });
-    if (!shown) return;
-    _floatingActive = true;
-    if (_floatingAccessibilityEnabled && !_floatingClockHidden) {
-      await _hideFloatingClockIfNeeded();
+    if (!shown) {
+      await _clearFloatingIfNeeded();
+      await _restoreFloatingClockIfNeeded();
+      return;
     }
+    _floatingActive = true;
+    await _hideFloatingClockIfNeeded();
   }
 
   Future<void> _hideFloatingClockIfNeeded() async {
     if (_floatingClockHidden) return;
-    final ok = await FloatingLyricsBridge.setStatusBarClockHidden(true);
-    if (ok) {
-      _floatingClockHidden = true;
-    }
+    await FloatingLyricsBridge.sendFloatingClockHideBroadcast();
+    _floatingClockHidden = true;
   }
 
   Future<void> _restoreFloatingClockIfNeeded() async {
     if (!_floatingClockHidden) return;
-    final ok = await FloatingLyricsBridge.setStatusBarClockHidden(false);
-    if (ok) {
-      _floatingClockHidden = false;
-    }
+    await FloatingLyricsBridge.sendFloatingClockShowBroadcast();
+    _floatingClockHidden = false;
   }
 
   Future<void> _clearStatusBarIfNeeded() async {
@@ -486,6 +431,5 @@ class ExternalLyricsManager with WidgetsBindingObserver {
   Future<void> _disposeAndroidOutputs() async {
     await _clearOutputs();
     await _restoreFloatingClockIfNeeded();
-    await _releaseFloatingAccessibilityIfNeeded(force: true);
   }
 }

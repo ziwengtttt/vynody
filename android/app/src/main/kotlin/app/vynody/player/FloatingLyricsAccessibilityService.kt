@@ -7,8 +7,9 @@ import android.view.accessibility.AccessibilityEvent
 /**
  * Enables TYPE_ACCESSIBILITY_OVERLAY windows for floating lyrics.
  *
- * The service is enabled/disabled through Shizuku only while floating lyrics
- * are switched on, and it never inspects window content or input events.
+ * The user enables this service once in system accessibility settings. It
+ * only provides the status-bar-level overlay window and never inspects window
+ * content or input events.
  */
 class FloatingLyricsAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {

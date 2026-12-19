@@ -515,10 +515,10 @@ class _PlaybackPageState extends ConsumerState<PlaybackPage> {
     settings.enableFloatingLyrics = nextEnabled;
     if (!nextEnabled) return;
 
-    final overlayGranted =
-        await FloatingLyricsBridge.hasOverlayPermission();
-    if (!overlayGranted) {
-      await FloatingLyricsBridge.requestOverlayPermission();
+    final accessibilityConnected =
+        await FloatingLyricsBridge.isFloatingAccessibilityConnected();
+    if (!accessibilityConnected) {
+      await FloatingLyricsBridge.openAccessibilitySettings();
     }
   }
 

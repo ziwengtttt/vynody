@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Build
 
@@ -21,6 +22,12 @@ class StatusBarLyricsBridge(private val context: Context) {
         const val MACRODROID_PACKAGE = "com.arlosoft.macrodroid"
         const val ACTION_LYRIC_UPDATE = "app.vynody.player.LYRIC_UPDATE"
         const val ACTION_LYRIC_CLEAR = "app.vynody.player.LYRIC_CLEAR"
+        const val ACTION_FLOATING_CLOCK_HIDE =
+            "app.vynody.player.FLOATING_LYRICS_CLOCK_HIDE"
+        const val ACTION_FLOATING_CLOCK_SHOW =
+            "app.vynody.player.FLOATING_LYRICS_CLOCK_SHOW"
+        private const val CLOCK_PREFS = "vynody_floating_clock"
+        private const val KEY_CLOCK_HIDDEN = "clock_hidden"
 
         private const val CHANNEL_NAME = "Vynody 状态栏歌词"
         private const val CHANNEL_DESCRIPTION = "在魅族状态栏显示当前播放歌词"
@@ -28,6 +35,9 @@ class StatusBarLyricsBridge(private val context: Context) {
 
     private val notificationManager: NotificationManager?
         get() = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+
+    private val clockPrefs: SharedPreferences
+        get() = context.getSharedPreferences(CLOCK_PREFS, Context.MODE_PRIVATE)
 
     private fun privateFlag(name: String): Int? {
         return try {
@@ -148,5 +158,24 @@ class StatusBarLyricsBridge(private val context: Context) {
 
     fun sendLyricClearBroadcast() {
         sendMacroDroidBroadcast(ACTION_LYRIC_CLEAR, emptyMap())
+    }
+
+    fun sendFloatingClockHideBroadcast() {
+        clockPrefs.edit().putBoolean(KEY_CLOCK_HIDDEN, true).apply()
+        sendMacroDroidBroadcast(ACTION_FLOATING_CLOCK_HIDE, emptyMap())
+    }
+
+    fun sendFloatingClockShowBroadcast() {
+        clockPrefs.edit().putBoolean(KEY_CLOCK_HIDDEN, false).apply()
+        sendMacroDroidBroadcast(ACTION_FLOATING_CLOCK_SHOW, emptyMap())
+    }
+
+    /**
+     * 上滑移除任务时由原生侧直接补发恢复广播，避免等 Dart 异步链。
+     * 只在之前确实由 Vynody 请求过隐藏时发送，避免误恢复用户自己隐藏的时钟。
+     */
+    fun restoreFloatingClockOnTaskRemoved() {
+        if (!clockPrefs.getBoolean(KEY_CLOCK_HIDDEN, false)) return
+        sendFloatingClockShowBroadcast()
     }
 }

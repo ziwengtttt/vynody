@@ -912,6 +912,27 @@ class LyricsSection extends ConsumerWidget {
     );
   }
 
+  Widget _buildFloatingAccessibilityTile(BuildContext context) {
+    final isZh = Localizations.localeOf(context).languageCode.startsWith('zh');
+    return ListTile(
+      leading: const Icon(Icons.accessibility_new_rounded),
+      title: Text(
+        isZh ? '悬浮歌词无障碍' : 'Floating lyrics accessibility',
+      ),
+      subtitle: Text(
+        isZh
+            ? '在系统无障碍中手动开启“Vynody 悬浮歌词”一次，悬浮窗会使用状态栏级别的无障碍层；关闭悬浮歌词后不会自动关闭无障碍。'
+            : 'Enable “Vynody floating lyrics” once in system accessibility; the window uses the accessibility layer above the status bar. Turning floating lyrics off does not disable accessibility.',
+      ),
+      trailing: FilledButton.tonal(
+        onPressed: () {
+          FloatingLyricsBridge.openAccessibilitySettings();
+        },
+        child: Text(isZh ? '去开启' : 'Open'),
+      ),
+    );
+  }
+
   List<Widget> _buildFloatingLyricsStyleTiles(
     BuildContext context,
     SettingsService settings,
@@ -920,25 +941,6 @@ class LyricsSection extends ConsumerWidget {
     final fontSize = settings.floatingLyricsFontSize.clamp(12.0, 28.0);
     final opacity = settings.floatingLyricsBackgroundOpacity.clamp(0.0, 1.0);
     return [
-      ListTile(
-        leading: const Icon(Icons.accessibility_new_rounded),
-        title: Text(isZh ? 'Shizuku 自动无障碍' : 'Shizuku accessibility'),
-        subtitle: Text(
-          isZh
-              ? '开启悬浮歌词时通过 Shizuku 自动启用无障碍，使歌词窗可以进入状态栏；关闭时自动停用。'
-              : 'Uses Shizuku to enable accessibility while floating lyrics are on, allowing the window to enter the status bar.',
-        ),
-        trailing: FilledButton.tonal(
-          onPressed: () async {
-            final granted =
-                await FloatingLyricsBridge.requestShizukuPermission();
-            if (granted) {
-              await FloatingLyricsBridge.setFloatingAccessibility(true);
-            }
-          },
-          child: Text(isZh ? '授权' : 'Grant'),
-        ),
-      ),
       SwitchListTile(
         title: Text(isZh ? '紧凑模式' : 'Compact mode'),
         subtitle: Text(
@@ -1040,39 +1042,17 @@ class LyricsSection extends ConsumerWidget {
               title: Text(isZh ? '悬浮歌词' : 'Floating lyrics'),
               subtitle: Text(
                 isZh
-                    ? '由 Vynody 在其他应用上方显示可拖动的歌词窗口；首次开启需要悬浮窗权限。'
-                    : 'Display draggable lyrics over other apps. Overlay permission is required.',
+                    ? '在状态栏上方显示可拖动的歌词窗口；需要先开启 Vynody 悬浮歌词无障碍。'
+                    : 'Show draggable lyrics above the status bar. Enable the Vynody floating lyrics accessibility service first.',
               ),
               value: settings.enableFloatingLyrics,
-              onChanged: (value) async {
+              onChanged: (value) {
                 settings.enableFloatingLyrics = value;
-                if (!value) return;
-                final granted =
-                    await FloatingLyricsBridge.hasOverlayPermission();
-                if (!granted) {
-                  await FloatingLyricsBridge.requestOverlayPermission();
-                }
               },
             ),
           );
+          children.add(_buildFloatingAccessibilityTile(context));
           if (settings.enableFloatingLyrics) {
-            children.add(
-              ListTile(
-                leading: const Icon(Icons.layers_rounded),
-                title: Text(isZh ? '悬浮窗权限' : 'Overlay permission'),
-                subtitle: Text(
-                  isZh
-                      ? '若悬浮歌词未显示，请允许 Vynody 显示在其他应用上层。'
-                      : 'Allow Vynody to display over other apps if floating lyrics do not appear.',
-                ),
-                trailing: FilledButton.tonal(
-                  onPressed: () {
-                    FloatingLyricsBridge.requestOverlayPermission();
-                  },
-                  child: Text(isZh ? '授权' : 'Grant'),
-                ),
-              ),
-            );
             children.addAll(_buildFloatingLyricsStyleTiles(context, settings));
           }
         }

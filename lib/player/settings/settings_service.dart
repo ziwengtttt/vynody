@@ -652,7 +652,8 @@ class SettingsService extends ChangeNotifier {
     'search',
   ];
   static const String _keyVisibleLibraryTabs = 'visible_library_sub_tabs';
-  static const String defaultMainControlsLeftButton = 'visualizer';
+  static String get defaultMainControlsLeftButton =>
+      (!kIsWeb && Platform.isAndroid) ? 'system_lyrics' : 'visualizer';
   static const String defaultMainControlsRightButton = 'volume';
   static const String defaultLyricsHeaderRightButton = 'favorite';
 

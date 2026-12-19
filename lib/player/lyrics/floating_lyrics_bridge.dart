@@ -65,33 +65,28 @@ class FloatingLyricsBridge {
   }
 
 
-  static Future<bool> isShizukuAvailable() async {
+
+  static Future<void> sendFloatingClockHideBroadcast() async {
     try {
-      return await _channel.invokeMethod<bool>('isShizukuAvailable') ?? false;
+      await _channel.invokeMethod<void>('sendFloatingClockHideBroadcast');
     } on MissingPluginException {
-      return false;
     } on PlatformException {
-      return false;
     } catch (_) {
-      return false;
     }
   }
 
-  static Future<bool> isShizukuAuthorized() async {
+  static Future<void> sendFloatingClockShowBroadcast() async {
     try {
-      return await _channel.invokeMethod<bool>('isShizukuAuthorized') ?? false;
+      await _channel.invokeMethod<void>('sendFloatingClockShowBroadcast');
     } on MissingPluginException {
-      return false;
     } on PlatformException {
-      return false;
     } catch (_) {
-      return false;
     }
   }
 
-  static Future<bool> requestShizukuPermission() async {
+  static Future<bool> openAccessibilitySettings() async {
     try {
-      return await _channel.invokeMethod<bool>('requestShizukuPermission') ??
+      return await _channel.invokeMethod<bool>('openAccessibilitySettings') ??
           false;
     } on MissingPluginException {
       return false;
@@ -102,11 +97,11 @@ class FloatingLyricsBridge {
     }
   }
 
-  static Future<bool> setFloatingAccessibility(bool enabled) async {
+  static Future<bool> isFloatingAccessibilityConnected() async {
     try {
-      return await _channel.invokeMethod<bool>('setFloatingAccessibility', {
-            'enabled': enabled,
-          }) ??
+      return await _channel.invokeMethod<bool>(
+            'isFloatingAccessibilityConnected',
+          ) ??
           false;
     } on MissingPluginException {
       return false;
@@ -117,18 +112,4 @@ class FloatingLyricsBridge {
     }
   }
 
-  static Future<bool> setStatusBarClockHidden(bool hidden) async {
-    try {
-      return await _channel.invokeMethod<bool>('setStatusBarClockHidden', {
-            'hidden': hidden,
-          }) ??
-          false;
-    } on MissingPluginException {
-      return false;
-    } on PlatformException {
-      return false;
-    } catch (_) {
-      return false;
-    }
-  }
 }

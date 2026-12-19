@@ -61,6 +61,8 @@ object FloatingLyricsOverlay {
 
     fun hasPermission(context: Context): Boolean = Settings.canDrawOverlays(context)
 
+    fun isAccessibilityConnected(): Boolean = accessibilityService != null
+
     fun requestPermission(context: Context) {
         try {
             val intent = Intent(
@@ -93,11 +95,11 @@ object FloatingLyricsOverlay {
     fun onAccessibilityServiceDisconnected(service: FloatingLyricsAccessibilityService) {
         if (accessibilityService !== service) return
         accessibilityService = null
-        if (rootView != null && usingAccessibilityOverlay) {
+        if (rootView != null) {
             if (suppressUntilResume) {
                 hideImmediate()
             } else {
-                recreateCurrentOverlay()
+                hide()
             }
         }
     }
@@ -116,11 +118,13 @@ object FloatingLyricsOverlay {
 
         val appCtx = context.applicationContext
         val service = accessibilityService
-        val useAccessibility = service != null
-        if (!useAccessibility && !hasPermission(context)) {
+        // 悬浮歌词只使用无障碍悬浮窗层；未开启无障碍时不显示普通悬浮窗，
+        // 避免出现“时钟隐藏了但窗口仍在状态栏下面”的状态。
+        if (service == null) {
             hideImmediate()
             return false
         }
+        val useAccessibility = true
 
         // If the platform mode changed (normal <-> accessibility), recreate the
         // window with the new type while preserving the saved position.
