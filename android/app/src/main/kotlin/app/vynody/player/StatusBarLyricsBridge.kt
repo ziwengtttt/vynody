@@ -86,10 +86,10 @@ class StatusBarLyricsBridge(private val context: Context) {
             .setOnlyAlertOnce(true)
             .setAutoCancel(false)
             .setShowWhen(false)
-            .setSilent(true)
             .setCategory(Notification.CATEGORY_TRANSPORT)
 
-        context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launchIntent ->
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        if (launchIntent != null) {
             val intent = launchIntent.apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
@@ -105,7 +105,8 @@ class StatusBarLyricsBridge(private val context: Context) {
 
         return try {
             val notification = builder.build()
-            notification.flags = notification.flags or alwaysFlag or onlyUpdateFlag
+            // These two private Flyme bits are not set by the platform builder.
+            notification.flags = notification.flags + alwaysFlag + onlyUpdateFlag
             manager.notify(NOTIFICATION_ID, notification)
             true
         } catch (_: Throwable) {
