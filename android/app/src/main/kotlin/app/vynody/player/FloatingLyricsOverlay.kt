@@ -31,6 +31,7 @@ object FloatingLyricsOverlay {
     private const val PREFS_NAME = "vynody_floating_lyrics"
     private const val KEY_X = "x"
     private const val KEY_Y = "y"
+    private const val KEY_A11Y_Y_MIGRATED = "a11y_y_migrated"
 
     private var appContext: Context? = null
     private var windowContext: Context? = null
@@ -321,10 +322,11 @@ object FloatingLyricsOverlay {
 
         val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val defaultX = dp(viewCtx, 8)
-        val defaultY = statusBarHeight(viewCtx) + dp(viewCtx, 8)
+        val defaultY = 0
         val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
         val flags = if (currentLocked) {
             baseFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         } else {
@@ -344,13 +346,23 @@ object FloatingLyricsOverlay {
             gravity = Gravity.TOP or Gravity.LEFT
             x = max(0, prefs.getInt(KEY_X, defaultX))
             val savedY = prefs.getInt(KEY_Y, defaultY)
+            val hasA11yPosition = prefs.getBoolean(KEY_A11Y_Y_MIGRATED, false)
             y = if (useAccessibility) {
-                max(0, savedY)
+                // 旧版普通悬浮窗保存的位置在状态栏下方；首次切到无障碍层时
+                // 从状态栏顶部开始，之后才沿用用户拖动后的位置。
+                if (hasA11yPosition) max(0, savedY) else 0
             } else {
                 // A position saved inside the status bar cannot be reached by a
                 // normal application overlay; keep the fallback visible.
                 max(savedY, statusBarHeight(viewCtx) + dp(viewCtx, 4))
             }
+        }
+
+        if (useAccessibility && !prefs.getBoolean(KEY_A11Y_Y_MIGRATED, false)) {
+            prefs.edit()
+                .putInt(KEY_Y, 0)
+                .putBoolean(KEY_A11Y_Y_MIGRATED, true)
+                .apply()
         }
 
         rootView = root
@@ -470,7 +482,8 @@ object FloatingLyricsOverlay {
 
         val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
         val newFlags = if (currentLocked) {
             baseFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         } else {
@@ -481,6 +494,20 @@ object FloatingLyricsOverlay {
             try {
                 windowManager?.updateViewLayout(root, params)
             } catch (_: Throwable) {
+            }
+        }
+        // 防止超大字号/翻译导致窗口超出屏幕；正常内容时仍由系统按 WRAP_CONTENT
+        // 计算高度，超限时才钳制到屏幕高度。
+        root.post {
+            if (rootView !== root) return@post
+            val maxHeight = ctx.resources.displayMetrics.heightPixels
+            val measuredHeight = root.height
+            if (measuredHeight > maxHeight && params.height != maxHeight) {
+                params.height = maxHeight
+                try {
+                    windowManager?.updateViewLayout(root, params)
+                } catch (_: Throwable) {
+                }
             }
         }
         // Content is updated separately; keep reference used to avoid lint
